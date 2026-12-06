@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Maccy/Maccy.csproj"/></ItemGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp"/>
+    <Reference Include="UIAutomationClient"/>
+    <Reference Include="UIAutomationTypes"/>
+  </ItemGroup>
+</Project>

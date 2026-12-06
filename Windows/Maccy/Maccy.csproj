@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net481</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <ApplicationIcon>Maccy.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>Maccy.Windows.Program</StartupObject>
+    <AssemblyName>Maccy</AssemblyName>
+    <OcrSdkVersion Condition="'$(OcrSdkVersion)' == ''">$([Microsoft.Build.Utilities.ToolLocationHelper]::GetLatestSDKTargetPlatformVersion('Windows', '10.0'))</OcrSdkVersion>
+    <RootNamespace>Maccy.Windows</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Windows">
+      <HintPath>$(MSBuildProgramFiles32)\Windows Kits\10\UnionMetadata\$(OcrSdkVersion)\Windows.winmd</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.WindowsRuntime">
+      <HintPath>$(SystemRoot)\Microsoft.NET\Framework\v4.0.30319\System.Runtime.WindowsRuntime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Security" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Runtime.Serialization" />
+    <None Include="../Cli/bin/$(Configuration)/net481/Maccy.Cli.exe" Link="Maccy.Cli.exe" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Cli/bin/$(Configuration)/net481/Maccy.Cli.exe.config" Link="Maccy.Cli.exe.config" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../Cli/Maccy.Cli.csproj" ReferenceOutputAssembly="false" />
+    <InternalsVisibleTo Include="Maccy.Checks" />
+    <None Include="../../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

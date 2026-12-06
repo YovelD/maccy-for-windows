@@ -1,0 +1,23 @@
+<Window x:Class="Maccy.Windows.PinEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Edit pin · Maccy" Width="470" Height="360"
+    MinWidth="350" MinHeight="280" FontFamily="Segoe UI" FontSize="13">
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Bottom">
+      <TextBlock Name="Status" TextWrapping="Wrap" Margin="0,6" AutomationProperties.LiveSetting="Polite"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button IsCancel="True" Content="Cancel" MinWidth="72" Padding="6,3"/>
+        <Button Name="SaveButton" Content="Save" Click="Save" MinWidth="72" Margin="8,0,0,0" Padding="6,3"/>
+      </StackPanel>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Top">
+      <Label Target="{Binding ElementName=Alias}" Content="_Alias" Padding="0,0,0,4"/>
+      <TextBox Name="Alias" Padding="4" MaxLength="1000"/>
+      <StackPanel Orientation="Horizontal" Margin="0,9">
+        <Label Target="{Binding ElementName=PinKey}" Content="Shortcut (_Ctrl+)" Padding="0,3,7,3"/>
+        <ComboBox Name="PinKey" MinWidth="70"/>
+      </StackPanel>
+      <Label Target="{Binding ElementName=Body}" Content="_Content" Padding="0,0,0,4"/>
+    </StackPanel>
+    <TextBox Name="Body" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="5"/>
+  </DockPanel>
+</Window>

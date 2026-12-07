@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,7 +19,7 @@ public partial class PreferencesWindow : Window
     private Uri releasePage;
 
     internal PreferencesWindow(Preferences original, Func<Preferences, string> apply,
-        StartupRegistration startup = null, ReleaseChecker releases = null)
+        StartupRegistration startup = null, ReleaseChecker releases = null, long? storageBytes = null)
     {
         InitializeComponent();
         L.Translate(this);
@@ -26,21 +27,39 @@ public partial class PreferencesWindow : Window
         this.apply = apply;
         this.startup = startup ?? new StartupRegistration();
         this.releases = releases ?? new ReleaseChecker();
-        Lang.ItemsSource = new[] { L.T("System language"), "English", "Français" };
-        Lang.SelectedIndex = options.Language == "fr" ? 2 : options.Language == "en" ? 1 : 0;
+        Lang.ItemsSource = new[] { L.T("System language") }.Concat(L.Languages.Select(L.LanguageName)).ToArray();
+        Lang.SelectedIndex = Array.IndexOf(L.Languages, options.Language) + 1;
         Opening.Text = options.Opening.ToString();
         Pinning.Text = options.Pinning.ToString();
         Deleting.Text = options.Deleting.ToString();
         Previewing.Text = options.Previewing.ToString();
         Limit.Text = options.Limit.ToString();
+        StorageUsage.Text = storageBytes.HasValue ? string.Format(L.T("History on disk: {0:N1} MiB"), storageBytes.Value / 1048576.0) : "";
         Order.ItemsSource = new[] { "Last copied", "First copied", "Most copied" }.Select(L.T);
         Order.SelectedIndex = (int)options.Sort;
         Mode.ItemsSource = Enum.GetNames(typeof(SearchMode)).Select(L.T);
         Mode.SelectedIndex = (int)options.Search;
+        NotifyCaptured.IsChecked = options.NotifyOnCapture;
+        NotifySelected.IsChecked = options.NotifyOnSelection;
+        FeedbackSound.IsChecked = options.PlayFeedbackSound;
         Paste.IsChecked = options.PasteByDefault;
         Plain.IsChecked = options.PlainByDefault;
         PinsBottom.IsChecked = options.PinsAtBottom;
-        Login.IsChecked = this.startup.Enabled;
+        if (Instance.IsPackaged)
+        {
+            Login.Visibility = Visibility.Collapsed;
+            StartupSettings.Visibility = Visibility.Visible;
+            StorePrivacy.Visibility = Visibility.Visible;
+            PrivacyPolicy.Text = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Privacy.txt"));
+            var storeUpdates = new StackPanel { Margin = new Thickness(12) };
+            storeUpdates.Children.Add(new TextBlock { Text = L.T("Microsoft Store manages updates for this installation."), TextWrapping = TextWrapping.Wrap });
+            var library = new Button { Content = L.T("Open Microsoft Store updates"), HorizontalAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 8, 0, 0) };
+            library.Click += (_, _) => Process.Start(new ProcessStartInfo("ms-windows-store://downloadsandupdates") { UseShellExecute = true });
+            storeUpdates.Children.Add(library);
+            UpdatesTab.Content = storeUpdates;
+        }
+        else Login.IsChecked = this.startup.Enabled;
         Ignored.Text = options.IgnoredApps;
         Allow.IsChecked = options.Allowlist;
         Patterns.Text = options.Patterns;
@@ -49,6 +68,8 @@ public partial class PreferencesWindow : Window
         Images.IsChecked = !options.SkipImages;
         Files.IsChecked = !options.SkipFiles;
         ClearQuit.IsChecked = options.ClearOnQuit;
+        PauseCapture.IsChecked = options.Paused;
+        ConfirmClear.IsChecked = !options.SkipClearPrompt;
         ClearSystem.IsChecked = options.ClearClipboard;
         Position.ItemsSource = new[] { "Pointer", "Screen center", "Active window", "Notification area", "Last position" }.Select(L.T);
         Position.SelectedIndex = options.Position;
@@ -57,8 +78,41 @@ public partial class PreferencesWindow : Window
         Monitor.SelectedIndex = Math.Max(0, Array.IndexOf(monitors, options.Screen));
         AutoPreview.IsChecked = options.AutoPreview;
         Delay.Text = (options.Delay ?? 500).ToString();
+        ImageHeight.Text = options.ThumbnailHeight.ToString();
+        PreviewWidth.Text = options.PaneWidth.ToString();
+        Highlight.ItemsSource = new[] { "Bold", "Italic", "Underline", "Color" }.Select(L.T);
+        Highlight.SelectedIndex = (int)options.Highlight;
+        SearchField.ItemsSource = new[] { "Always", "During search", "Hidden" }.Select(L.T);
+        SearchField.SelectedIndex = (int)options.SearchField;
+        TrayIcon.ItemsSource = new[] { "Maccy", "Clipboard", "Scissors", "Paperclip" }.Select(L.T);
+        TrayIcon.SelectedIndex = (int)options.TrayIcon;
+        Symbols.IsChecked = !options.HideSymbols;
+        ShowTitle.IsChecked = !options.HideTitle;
+        AppIcons.IsChecked = options.ShowAppIcons;
+        Swatches.IsChecked = !options.HideSwatches;
+        ShowFooter.IsChecked = !options.HideFooter;
+        ShowTray.IsChecked = !options.HideTray;
+        RecentInTray.IsChecked = options.RecentInTray;
         AutoUpdate.IsChecked = options.AutoUpdate;
         Repository.Text = ReleaseChecker.RepositoryFor(options.UpdateRepository);
+    }
+
+    private void OpenStartupSettings(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true });
+
+    private void OpenNotificationSettings(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("ms-settings:notifications") { UseShellExecute = true });
+
+    private void ResetPosition(object sender, RoutedEventArgs e) => options.LastX = options.LastY = null;
+    private void ResetFormats(object sender, RoutedEventArgs e) => Formats.Text = Preferences.DefaultIgnoredFormats;
+
+    private void AddIgnoredApp(object sender, RoutedEventArgs e)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog { Filter = L.T("Applications (*.exe)|*.exe") };
+        if (picker.ShowDialog(this) != true) return;
+        var name = Path.GetFileNameWithoutExtension(picker.FileName);
+        if (!WindowsClipboard.IsIgnoredApp(name, Ignored.Text))
+            Ignored.Text = string.IsNullOrWhiteSpace(Ignored.Text) ? name : Ignored.Text.TrimEnd() + ", " + name;
     }
 
     private void RecordShortcut(object sender, KeyEventArgs e)
@@ -66,6 +120,7 @@ public partial class PreferencesWindow : Window
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (key == Key.Tab || key == Key.Escape) return;
         e.Handled = true;
+        if (key == Key.Back && Keyboard.Modifiers == ModifierKeys.None) { ((TextBox)sender).Clear(); return; }
         var text = new Shortcut(key, Keyboard.Modifiers).ToString();
         if (Shortcut.TryParse(text, out _)) ((TextBox)sender).Text = text;
     }
@@ -97,22 +152,26 @@ public partial class PreferencesWindow : Window
 
     private void Save(object sender, RoutedEventArgs args)
     {
-        if (!int.TryParse(Limit.Text, out int limit) || limit < 1 || limit > 1000)
-        { Error.Text = L.T("Choose a history limit between 1 and 1,000."); return; }
+        if (!int.TryParse(Limit.Text, out int limit) || limit < 1 || (limit > 999 && !(limit == 1000 && options.Limit == 1000)))
+        { Error.Text = L.T("Choose a history limit between 1 and 999."); return; }
+        if (!int.TryParse(ImageHeight.Text, out int imageHeight) || imageHeight < 1 || imageHeight > 200)
+        { Error.Text = L.T("Choose an image height between 1 and 200."); return; }
+        if (!int.TryParse(PreviewWidth.Text, out int previewWidth) || previewWidth < 200)
+        { Error.Text = L.T("Choose a preview width of at least 200."); return; }
         if (!int.TryParse(Delay.Text, out int delay) || delay < 200 || delay > 100000)
         { Error.Text = L.T("Choose a preview delay between 200 and 100000 ms."); return; }
         if (!Shortcut.TryParse(Opening.Text, out var opening) || !Shortcut.TryParse(Pinning.Text, out _) ||
             !Shortcut.TryParse(Deleting.Text, out _) || !Shortcut.TryParse(Previewing.Text, out _))
         { Error.Text = L.T("Choose a valid shortcut."); return; }
-        var keys = new[] { Opening.Text, Pinning.Text, Deleting.Text, Previewing.Text };
-        if (keys.Distinct().Count() != 4 || keys.Any(key => ShortcutReserved(key)))
+        var keys = new[] { Opening.Text, Pinning.Text, Deleting.Text, Previewing.Text }.Where(key => key.Length > 0).ToArray();
+        if (keys.Distinct().Count() != keys.Length || keys.Any(key => ShortcutReserved(key)))
         { Error.Text = L.T("Choose distinct shortcuts that are not reserved."); return; }
         if (!CaptureRules.ValidFormatNames(Formats.Text))
         { Error.Text = L.T("Enter format names up to 255 characters or IDs from 1 to 65535."); return; }
         try { CaptureRules.Validate(Patterns.Text); }
         catch (ArgumentException) { Error.Text = L.T("Invalid regular expression."); return; }
         var repository = ReleaseChecker.RepositoryFor(Repository.Text);
-        if ((AutoUpdate.IsChecked == true || repository.Length != 0) && !ReleaseChecker.ValidRepository(repository))
+        if (!Instance.IsPackaged && (AutoUpdate.IsChecked == true || repository.Length != 0) && !ReleaseChecker.ValidRepository(repository))
         { Error.Text = L.T("Enter the Windows release repository (owner/name)."); return; }
         options.Limit = limit;
         options.Hotkey = opening.VirtualKey;
@@ -122,7 +181,10 @@ public partial class PreferencesWindow : Window
         options.PreviewGesture = Previewing.Text;
         options.Sort = (SortOrder)Order.SelectedIndex;
         options.Search = (SearchMode)Mode.SelectedIndex;
-        options.Language = Lang.SelectedIndex == 2 ? "fr" : Lang.SelectedIndex == 1 ? "en" : null;
+        options.Language = Lang.SelectedIndex > 0 ? L.Languages[Lang.SelectedIndex - 1] : null;
+        options.NotifyOnCapture = NotifyCaptured.IsChecked == true;
+        options.NotifyOnSelection = NotifySelected.IsChecked == true;
+        options.PlayFeedbackSound = FeedbackSound.IsChecked == true;
         options.PasteByDefault = Paste.IsChecked == true;
         options.PlainByDefault = Plain.IsChecked == true;
         options.PinsAtBottom = PinsBottom.IsChecked == true;
@@ -134,23 +196,37 @@ public partial class PreferencesWindow : Window
         options.SkipImages = Images.IsChecked != true;
         options.SkipFiles = Files.IsChecked != true;
         options.ClearOnQuit = ClearQuit.IsChecked == true;
+        options.Paused = PauseCapture.IsChecked == true;
+        options.SkipClearPrompt = ConfirmClear.IsChecked != true;
         options.ClearClipboard = ClearSystem.IsChecked == true;
         options.Position = Position.SelectedIndex;
         options.Screen = monitors[Monitor.SelectedIndex];
         options.AutoPreview = AutoPreview.IsChecked == true;
         options.Delay = delay;
+        options.ImageHeight = imageHeight;
+        options.PreviewWidth = previewWidth;
+        options.Highlight = (MatchStyle)Highlight.SelectedIndex;
+        options.SearchField = (SearchFieldMode)SearchField.SelectedIndex;
+        options.TrayIcon = (TrayIconStyle)TrayIcon.SelectedIndex;
+        options.HideSymbols = Symbols.IsChecked != true;
+        options.HideTitle = ShowTitle.IsChecked != true;
+        options.ShowAppIcons = AppIcons.IsChecked == true;
+        options.HideSwatches = Swatches.IsChecked != true;
+        options.HideFooter = ShowFooter.IsChecked != true;
+        options.HideTray = ShowTray.IsChecked != true;
+        options.RecentInTray = RecentInTray.IsChecked == true;
         options.AutoUpdate = AutoUpdate.IsChecked == true;
         options.UpdateRepository = Repository.Text.Trim();
-        bool before = startup.Enabled;
+        bool before = !Instance.IsPackaged && startup.Enabled;
         try
         {
-            if (before != Login.IsChecked) startup.Enabled = !before;
+            if (!Instance.IsPackaged && before != Login.IsChecked) startup.Enabled = !before;
             var error = apply(options);
             if (error == null) { DialogResult = true; return; }
             Error.Text = error;
         }
         catch (Exception ex) { Error.Text = ex.Message; }
-        if (startup.Enabled != before) startup.Enabled = before;
+        if (!Instance.IsPackaged && startup.Enabled != before) startup.Enabled = before;
     }
     private static bool ShortcutReserved(string text) => text is "Ctrl+F2" or "Ctrl+Space" or "Alt+Down" or "Alt+Up"
         or "Ctrl+Shift+Delete" or "Ctrl+Shift+Back" or "Ctrl+OemComma" || text.EndsWith("+Return") || text.EndsWith("+Enter");

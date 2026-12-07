@@ -47,6 +47,7 @@ internal static class SettingsChecks
             w.Images.IsChecked = false;
             w.Files.IsChecked = false;
             w.Plain.IsChecked = true;
+            w.NotifyCaptured.IsChecked = w.NotifySelected.IsChecked = w.FeedbackSound.IsChecked = true;
             w.Login.IsChecked = true;
             w.ClearQuit.IsChecked = true;
             w.ClearSystem.IsChecked = true;
@@ -58,7 +59,7 @@ internal static class SettingsChecks
             Require(!w.IsVisible, "All five settings tabs save together");
         });
         var options = new History(directory).Options;
-        Require(options.Language == "fr" && options.Opening.ToString() == "Ctrl+Alt+F9" && options.Previewing.ToString() == "F6" &&
+        Require(options.NotifyOnCapture && options.NotifyOnSelection && options.PlayFeedbackSound && options.Language == "fr" && options.Opening.ToString() == "Ctrl+Alt+F9" && options.Previewing.ToString() == "F6" &&
             options.ClearOnQuit && options.ClearClipboard && options.Delay == 250 && options.AutoPreview && options.SkipFiles &&
             options.SkipImages && !options.SkipText && options.Allowlist && options.Patterns == "^secret" &&
             options.IgnoredFormats == "Maccy test exclusion" && options.PlainByDefault, "New options survive reopening encrypted history");
@@ -72,7 +73,7 @@ internal static class SettingsChecks
             "Picker opens at the center of the selected display");
         Program.Pump(400);
         Require(picker.IsPreviewOpen, "Selection opens a delayed preview while the picker stays active");
-        picker.Query.Text = "absent";
+        picker.Query.Text = "☃☃☃☃☃";
         Require(!picker.IsPreviewOpen, "Changing to an empty result dismisses the automatic preview");
         Dialog(w => {
             Require(w.Title == "Préférences de Maccy" && Equals(w.SaveButton.Content, "Enregistrer"), "French preferences and controls");
@@ -101,6 +102,7 @@ internal static class SettingsChecks
             Require(automatic.IsCompleted && !automatic.IsFaulted, "Enabling automatic updates requests the configured release feed");
         });
         Require(!startup.Enabled, "Disabling startup removes the registration");
+        AppearanceChecks.Run(app, controller, history, directory, Dialog);
     }
 
     private static async Task Reply(TcpListener server, string tag)

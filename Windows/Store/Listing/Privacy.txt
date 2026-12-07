@@ -1,0 +1,11 @@
+Maccy for Windows — Microsoft Store edition privacy policy
+
+Maccy saves clipboard history so you can search and paste things you have copied. While capture is on, this can include text and its formatting, images, and the paths of copied files. Items can contain personal or sensitive information. Maccy records the source application when available, copy times and counts, and the pins you create. Windows optical character recognition reads text in copied images on this device so you can search for it.
+
+Maccy keeps the history and its index in this app's local Windows profile. Windows Data Protection API encrypts the saved data for your Windows user account. Maccy does not send clipboard contents, usage analytics or advertising data to the publisher or to a server. Microsoft Store handles installation and updates.
+
+You control what is kept. Open the notification-area menu to pause capture or skip one copy. In Preferences, choose which apps, content types or text to exclude. By default Maccy keeps up to 200 unpinned items. You can change that limit, delete individual items, clear unpinned history, or use Clear all to delete pins as well. Preferences also lets you clear unpinned history at exit and empty the current Windows clipboard when clearing Maccy history.
+
+Choosing an item puts it back on the Windows clipboard so your chosen application can receive it. Local scripts you run under your account can request history through Maccy's command-line tool. Windows clipboard history, cloud clipboard settings and any copies saved by a destination application are managed separately.
+
+For privacy questions, use the publisher support contact on this app's Microsoft Store listing. Please keep personal clipboard content out of support messages.

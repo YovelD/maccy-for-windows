@@ -12,7 +12,7 @@
     <StackPanel DockPanel.Dock="Top">
       <Label Target="{Binding ElementName=Alias}" Content="_Alias" Padding="0,0,0,4"/>
       <TextBox Name="Alias" Padding="4" MaxLength="1000"/>
-      <StackPanel Orientation="Horizontal" Margin="0,9">
+      <StackPanel Name="ShortcutPanel" Orientation="Horizontal" Margin="0,9">
         <Label Target="{Binding ElementName=PinKey}" Content="Shortcut (_Ctrl+)" Padding="0,3,7,3"/>
         <ComboBox Name="PinKey" MinWidth="70"/>
       </StackPanel>

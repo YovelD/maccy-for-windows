@@ -42,11 +42,12 @@ internal static class Program
     }
     private static int Main(string[] args)
     {
-        const string usage = "Maccy.Cli get [selected|NUMBER|ID] | select NUMBER|ID | delete NUMBER|ID | clear [--all]";
+        const string usage = "Maccy.Cli get [selected|NUMBER|ID] | select NUMBER|ID | delete NUMBER|ID | clear [--all] | capture [pause|resume|skip-next]";
         if (args.Length == 0 || args.SequenceEqual(new[] { "--help" })) { Console.WriteLine(usage); return 0; }
         if (args.Length > 2 || args.Any(arg => arg.Length > 40 || arg.Any(char.IsWhiteSpace)) ||
             !(args[0] switch { "get" => true, "select" or "delete" => args.Length == 2,
-                "clear" => args.Length == 1 || args[1] == "--all", _ => false }))
+                "clear" => args.Length == 1 || args[1] == "--all",
+                "capture" => args.Length == 1 || args[1] is "pause" or "resume" or "skip-next", _ => false }))
         { Console.Error.WriteLine(usage); return 2; }
         try
         {

@@ -11,10 +11,17 @@ namespace Maccy.Windows;
 
 internal enum SortOrder { LastCopied, FirstCopied, MostCopied }
 internal enum SearchMode { Exact, Fuzzy, Regex, Mixed }
+internal enum MatchStyle { Bold, Italic, Underline, Color }
+internal enum SearchFieldMode { Always, DuringSearch, Hidden }
+internal enum TrayIconStyle { Maccy, Clipboard, Scissors, Paperclip }
 
 [DataContract]
 internal sealed class Preferences
 {
+    internal static readonly string DefaultIgnoredFormats = string.Join(Environment.NewLine, new[] {
+        "Pasteboard generator type", "com.agilebits.onepassword", "com.typeit4me.clipping",
+        "de.petermaurer.TransientPasteboardType", "net.antelle.keeweb"
+    });
     [DataMember] public int Limit { get; set; } = 200;
     [DataMember] public SortOrder Sort { get; set; }
     [DataMember] public SearchMode Search { get; set; }
@@ -23,10 +30,20 @@ internal sealed class Preferences
     [DataMember] public string IgnoredApps { get; set; } = "";
     [DataMember] public int Hotkey { get; set; } = 'C';
     [DataMember] public bool PinsAtBottom { get; set; }
-    [DataMember] public bool SkipText, SkipImages, SkipFiles, Allowlist, ClearOnQuit, ClearClipboard, PlainByDefault, AutoPreview, AutoUpdate;
-    [DataMember] public string Patterns, IgnoredFormats, Screen, Language, UpdateRepository;
+    [DataMember] public bool SkipText, SkipImages, SkipFiles, Allowlist, ClearOnQuit, ClearClipboard, PlainByDefault, AutoUpdate;
+    [DataMember] public bool AutoPreview = true;
+    [DataMember] public bool NotifyOnCapture, NotifyOnSelection, PlayFeedbackSound;
+    [DataMember] public bool HideTitle, HideFooter, HideSymbols, HideSwatches, ShowAppIcons, HideTray, RecentInTray, SkipClearPrompt;
+    [DataMember] public MatchStyle Highlight;
+    [DataMember] public SearchFieldMode SearchField;
+    [DataMember] public TrayIconStyle TrayIcon;
+    [DataMember] public int? ImageHeight, PreviewWidth;
+    [DataMember] public int? PickerWidth, PickerHeight;
+    public int ThumbnailHeight => Math.Max(1, Math.Min(ImageHeight ?? 40, 200));
+    public int PaneWidth => Math.Max(200, PreviewWidth ?? 400);
+    [DataMember] public string Patterns, IgnoredFormats = DefaultIgnoredFormats, Screen, Language, UpdateRepository;
     [DataMember] public int Position;
-    [DataMember] public int? OpeningModifiers, Delay, LastX, LastY;
+    [DataMember] public int? OpeningModifiers, Delay = 1500, LastX, LastY;
     [DataMember] public string PinGesture, DeleteGesture, PreviewGesture;
     public Shortcut Opening => new(System.Windows.Input.KeyInterop.KeyFromVirtualKey(Hotkey), (System.Windows.Input.ModifierKeys)(OpeningModifiers ?? 6));
     public Shortcut Pinning => Gesture(PinGesture, "Alt+P");
@@ -47,16 +64,29 @@ internal sealed class Entry
     [DataMember] public string Title { get; set; }
     [DataMember] public string Kind { get; set; }
     [DataMember] public string Source { get; set; }
+    [DataMember(EmitDefaultValue = false)] public string SourcePath { get; set; }
     [DataMember] public string Pin { get; set; }
     [DataMember] public long First { get; set; }
     [DataMember] public long Last { get; set; }
     [DataMember] public int Copies { get; set; }
-    [DataMember] public Dictionary<ClipFormat, string> Formats { get; set; }
+    public Dictionary<ClipFormat, string> Formats { get; set; }
+    [DataMember(Name = "Formats")] private Dictionary<ClipFormat, string> LegacyFormats
+    {
+        get => StoredFormats.Split(Formats, false);
+        set => Formats = StoredFormats.Merge(Formats, value);
+    }
+    [DataMember(EmitDefaultValue = false)] private Dictionary<ClipFormat, string> ExtendedFormats
+    {
+        get => StoredFormats.Split(Formats, true);
+        set => Formats = StoredFormats.Merge(Formats, value);
+    }
+    [DataMember(EmitDefaultValue = false)] public Dictionary<string, string> NativeFormats { get; set; }
     [DataMember] public byte[] Thumbnail { get; set; }
     [DataMember(EmitDefaultValue = false)] public string RecognizedText { get; set; }
     [DataMember(EmitDefaultValue = false)] public Guid PayloadId { get; set; }
     public Guid StoredId => PayloadId == Guid.Empty ? Id : PayloadId;
     public string SearchText => string.IsNullOrEmpty(RecognizedText) ? Title : Title + "\n" + RecognizedText;
+    public bool CanEdit => Pin != null || Kind == "Text" || Kind == "Rich text";
     public Entry Copy() => (Entry)MemberwiseClone();
 }
 
@@ -72,6 +102,7 @@ internal sealed class History
     private readonly string directory;
     private readonly string index;
     private HistoryState state;
+    private readonly Dictionary<Guid, (BitmapSource image, bool full)> thumbnails = new();
     public Preferences Options => state.Options;
     public IReadOnlyList<Entry> Items => state.Items;
 
@@ -125,6 +156,23 @@ internal sealed class History
     private string PayloadPath(Guid id) => Path.Combine(directory, id.ToString("N") + ".clip");
     public Clip Load(Entry entry) => Read<Clip>(PayloadPath(entry.StoredId));
 
+    internal BitmapSource Thumbnail(Entry entry)
+    {
+        if (entry.Thumbnail == null) return null;
+        if (!thumbnails.TryGetValue(entry.StoredId, out var cached))
+        {
+            using var stream = new MemoryStream(entry.Thumbnail, false);
+            var bitmap = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            bitmap.Freeze();
+            if (thumbnails.Count >= 32) thumbnails.Clear();
+            cached = (bitmap, Math.Max(bitmap.PixelWidth, bitmap.PixelHeight) < 72);
+        }
+        if (!cached.full && cached.image.PixelHeight < Options.ThumbnailHeight && cached.image.PixelWidth < 340)
+            cached = (Load(entry).ImagePreview(400) ?? cached.image, true);
+        thumbnails[entry.StoredId] = cached;
+        return cached.image;
+    }
+
     public static IEnumerable<Entry> Sort(IEnumerable<Entry> items, SortOrder order) =>
         order switch {
             SortOrder.FirstCopied => items.OrderByDescending(item => item.First),
@@ -145,19 +193,23 @@ internal sealed class History
         var previous = state;
         state = next;
         var live = new HashSet<Guid>(retained.Select(item => item.StoredId));
+        foreach (var id in thumbnails.Keys.Where(id => !live.Contains(id)).ToArray()) thumbnails.Remove(id);
         foreach (var entry in previous.Items.Where(item => !live.Contains(item.StoredId))) Reclaim(PayloadPath(entry.StoredId));
     }
 
-    public void Add(Clip clip, string source)
+    public void Add(Clip clip, string source, string sourcePath = null)
     {
         var signatures = clip.Fingerprints();
         if (signatures.Count == 0) return;
+        using var sha = SHA256.Create();
+        var native = clip.NativeParts?.ToDictionary(pair => pair.Key, pair => Convert.ToBase64String(sha.ComputeHash(pair.Value)));
         // HistoryItem.supersedes: a plain copy can match a previous rich copy.
         var duplicate = Items.FirstOrDefault(entry => signatures.All(pair =>
-            entry.Formats.TryGetValue(pair.Key, out var hash) && hash == pair.Value));
+            entry.Formats.TryGetValue(pair.Key, out var hash) && hash == pair.Value) &&
+            (native == null || native.All(pair => entry.NativeFormats != null && entry.NativeFormats.TryGetValue(pair.Key, out var hash) && hash == pair.Value)));
         if (duplicate != null) { Used(duplicate); return; }
         long now = DateTime.UtcNow.Ticks;
-        var entry = new Entry { Title = clip.Title(), Kind = clip.Kind, Source = source, Formats = signatures,
+        var entry = new Entry { Title = clip.Title(!Options.HideSymbols), Kind = clip.Kind, Source = source, SourcePath = sourcePath, Formats = signatures, NativeFormats = native,
             Copies = 1, First = now, Last = now };
         var preview = clip.ImagePreview(72);
         if (preview != null)
@@ -172,7 +224,9 @@ internal sealed class History
         try
         {
             Write(path, clip);
-            Commit(Items.Concat(new[] { entry }), Options);
+            var pins = Items.Where(item => item.Pin != null);
+            var existing = Sort(Items.Where(item => item.Pin == null), Options.Sort).Take(Options.Limit - 1);
+            Commit(pins.Concat(existing).Append(entry), Options);
         }
         finally
         {
@@ -194,15 +248,16 @@ internal sealed class History
         Replace(updated);
     }
 
-    private const string PinKeys = "bdefghijklmnorstuy";
+    private const string PinKeys = "bdefghijklmnorstuy[];'./-=\\";
+    private readonly Random random = new();
     public IEnumerable<string> AvailableKeys(Guid id) => PinKeys.Select(key => key.ToString())
         .Where(key => Items.All(item => item.Id == id || item.Pin != key));
 
-    public void EditPin(Guid id, string title, string key, string replacementText)
+    public void EditItem(Guid id, string title, string key, string replacementText)
     {
-        var current = Items.FirstOrDefault(item => item.Id == id && item.Pin != null);
-        if (current == null) throw new InvalidOperationException("This pin is no longer in history.");
-        if (key == null || (key != "" && !AvailableKeys(id).Contains(key)))
+        var current = Items.FirstOrDefault(item => item.Id == id);
+        if (current == null || !current.CanEdit) throw new InvalidOperationException("This item is no longer editable.");
+        if ((key == null) != (current.Pin == null) || (key != null && key != "" && !AvailableKeys(id).Contains(key)))
             throw new InvalidOperationException("That shortcut is already in use.");
         var updated = current.Copy();
         updated.Title = title;
@@ -210,9 +265,11 @@ internal sealed class History
         if (replacementText == null) { Replace(updated); return; }
         if (current.Kind != "Text" && current.Kind != "Rich text") throw new InvalidOperationException("Only text content can be edited.");
         if (replacementText.Contains('\0')) throw new InvalidOperationException("Clipboard text cannot contain a null character.");
-        var clip = new Clip();
-        clip.Parts[ClipFormat.Text] = System.Text.Encoding.Unicode.GetBytes(replacementText + "\0");
+        var clip = Clip.FromText(replacementText);
+        if (title == current.Title && current.Title == Load(current).Title(!Options.HideSymbols))
+            updated.Title = clip.Title(!Options.HideSymbols);
         if (current.Formats.ContainsKey(ClipFormat.LocalOnly)) clip.Parts.Add(ClipFormat.LocalOnly, new byte[4]);
+        updated.NativeFormats = null;
         updated.Kind = clip.Kind;
         updated.Formats = clip.Fingerprints();
         // Publish the new encrypted payload via the atomic index swap. The old payload stays valid until then.
@@ -228,7 +285,9 @@ internal sealed class History
         int index = items.FindIndex(item => item.Id == id && item.Pin != null);
         int next = index + direction;
         if (index < 0 || next < 0 || next >= items.Count || items[next].Pin == null) return;
-        (items[index], items[next]) = (items[next], items[index]);
+        var moving = items[index];
+        items.RemoveAt(index);
+        items.Insert(next, moving);
         Commit(items, Options);
     }
 
@@ -247,11 +306,26 @@ internal sealed class History
         var updated = entry.Copy();
         if (entry.Pin != null) { updated.Pin = null; Replace(updated); return; }
         // Reserved editing keys stay available in the search box.
-        updated.Pin = AvailableKeys(entry.Id).FirstOrDefault() ?? "";
+        var keys = AvailableKeys(entry.Id).ToArray();
+        updated.Pin = keys.Length == 0 ? "" : keys[random.Next(keys.Length)];
         Commit(Items.Where(item => item.Id != entry.Id).Concat(new[] { updated }), Options);
     }
 
     public void Delete(Entry entry) => Commit(Items.Where(item => item.Id != entry.Id), Options);
     public void Clear(bool includePins) => Commit(Items.Where(item => !includePins && item.Pin != null), Options);
-    public void Configure(Preferences options) => Commit(Items, options);
+    public void Configure(Preferences options)
+    {
+        if (options.HideSymbols == Options.HideSymbols) { Commit(Items, options); return; }
+        var updated = Items.Select(item => {
+            if (item.Kind == "Image") return item;
+            var clip = Load(item);
+            if (item.Title != clip.Title(!Options.HideSymbols)) return item; // Preserve edited aliases.
+            var copy = item.Copy();
+            copy.Title = clip.Title(!options.HideSymbols);
+            return copy;
+        }).ToList();
+        Commit(updated, options);
+    }
+
+    internal long StorageBytes => Directory.EnumerateFiles(directory).Sum(path => new FileInfo(path).Length);
 }

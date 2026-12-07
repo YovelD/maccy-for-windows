@@ -29,6 +29,7 @@
                         <ComboBox x:Name="Lang"/>
                         <Label Target="{Binding ElementName=Limit}" Content="Unpinned history limit"/>
                         <TextBox x:Name="Limit"/>
+                        <TextBlock x:Name="StorageUsage" Margin="0,3" />
                         <Label Target="{Binding ElementName=Order}" Content="Sort history by"/>
                         <ComboBox x:Name="Order"/>
                         <Label Target="{Binding ElementName=Mode}" Content="Search mode"/>
@@ -37,23 +38,35 @@
                         <CheckBox x:Name="Plain" Content="Remove formatting by default"/>
                         <CheckBox x:Name="PinsBottom" Content="Show pinned items at the bottom"/>
                         <CheckBox x:Name="Login" Content="Start Maccy when I sign in"/>
+                        <Button x:Name="StartupSettings" Content="Manage startup in Windows" Visibility="Collapsed" HorizontalAlignment="Left" Padding="8,4" Click="OpenStartupSettings"/>
+                        <CheckBox x:Name="NotifyCaptured" Content="Notify when a copy is captured"/>
+                        <CheckBox x:Name="NotifySelected" Content="Notify when an item is copied from history"/>
+                        <CheckBox x:Name="FeedbackSound" Content="Play a sound on capture and selection"/>
+                        <Button Content="Windows notification settings" HorizontalAlignment="Left" Margin="0,6" Padding="8,4" Click="OpenNotificationSettings"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem Header="Privacy">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10">
+                        <Expander x:Name="StorePrivacy" Header="Privacy policy (English)" Visibility="Collapsed" Margin="0,4">
+                            <TextBlock x:Name="PrivacyPolicy" TextWrapping="Wrap" Margin="6"/>
+                        </Expander>
                         <CheckBox x:Name="TextCapture" Content="Capture text (including HTML and RTF)"/>
                         <CheckBox x:Name="Images" Content="Capture images"/>
                         <CheckBox x:Name="Files" Content="Capture files"/>
                         <CheckBox x:Name="Allow" Content="Capture only from the listed apps"/>
                         <Label Target="{Binding ElementName=Ignored}" Content="Applications (process names separated by commas)"/>
                         <TextBox x:Name="Ignored"/>
+                        <Button Content="Add application…" Click="AddIgnoredApp" HorizontalAlignment="Left" Margin="0,4" Padding="8,3"/>
                         <Label Target="{Binding ElementName=Patterns}" Content="Exclude matching text (one regular expression per line)"/>
                         <TextBox x:Name="Patterns" AcceptsReturn="True" Height="56" VerticalScrollBarVisibility="Auto"/>
                         <Label Target="{Binding ElementName=Formats}" Content="Ignore clipboard formats (one name or numeric ID per line)"/>
                         <TextBox x:Name="Formats" AcceptsReturn="True" Height="48" VerticalScrollBarVisibility="Auto"/>
+                        <Button Content="Reset format exclusions" Click="ResetFormats" HorizontalAlignment="Left" Margin="0,4" Padding="8,3"/>
                         <CheckBox x:Name="ClearQuit" Content="Clear unpinned history on exit"/>
+                        <CheckBox x:Name="PauseCapture" Content="Pause capture"/>
+                        <CheckBox x:Name="ConfirmClear" Content="Ask before clearing history"/>
                         <CheckBox x:Name="ClearSystem" Content="Also empty the Windows clipboard when clearing history"/>
                     </StackPanel>
                 </ScrollViewer>
@@ -69,7 +82,7 @@
                         <TextBox x:Name="Deleting" IsReadOnly="True" PreviewKeyDown="RecordShortcut"/>
                         <Label Target="{Binding ElementName=Previewing}" Content="Preview"/>
                         <TextBox x:Name="Previewing" IsReadOnly="True" PreviewKeyDown="RecordShortcut"/>
-                        <TextBlock Text="Focus a field and press the new shortcut." TextWrapping="Wrap" Margin="0,10"/>
+                        <TextBlock Text="Focus a field and press the new shortcut. Backspace clears it." TextWrapping="Wrap" Margin="0,10"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -80,13 +93,31 @@
                         <ComboBox x:Name="Position"/>
                         <Label Target="{Binding ElementName=Monitor}" Content="Display"/>
                         <ComboBox x:Name="Monitor"/>
+                        <Button Content="Reset saved popup position" HorizontalAlignment="Left" Margin="0,4" Padding="8,3" Click="ResetPosition"/>
+                        <Label Target="{Binding ElementName=ImageHeight}" Content="Maximum history image height (1–200)"/>
+                        <TextBox x:Name="ImageHeight"/>
+                        <Label Target="{Binding ElementName=PreviewWidth}" Content="Preview pane width"/>
+                        <TextBox x:Name="PreviewWidth"/>
                         <CheckBox x:Name="AutoPreview" Content="Open preview automatically"/>
                         <Label Target="{Binding ElementName=Delay}" Content="Preview delay (milliseconds)"/>
                         <TextBox x:Name="Delay"/>
+                        <Label Target="{Binding ElementName=Highlight}" Content="Highlight search matches"/>
+                        <ComboBox x:Name="Highlight"/>
+                        <Label Target="{Binding ElementName=SearchField}" Content="Show search field"/>
+                        <ComboBox x:Name="SearchField"/>
+                        <CheckBox x:Name="Symbols" Content="Show whitespace symbols"/>
+                        <CheckBox x:Name="ShowTitle" Content="Show title"/>
+                        <CheckBox x:Name="AppIcons" Content="Show source application icons"/>
+                        <CheckBox x:Name="Swatches" Content="Show hex color swatches"/>
+                        <CheckBox x:Name="ShowFooter" Content="Show footer"/>
+                        <CheckBox x:Name="ShowTray" Content="Show notification area icon"/>
+                        <Label Target="{Binding ElementName=TrayIcon}" Content="Notification area icon"/>
+                        <ComboBox x:Name="TrayIcon" IsEnabled="{Binding IsChecked, ElementName=ShowTray}"/>
+                        <CheckBox x:Name="RecentInTray" Content="Show recent copy in the icon tooltip" IsEnabled="{Binding IsChecked, ElementName=ShowTray}"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Updates">
+            <TabItem x:Name="UpdatesTab" Header="Updates">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10">
                         <Label Target="{Binding ElementName=Repository}" Content="Windows release repository (owner/name)"/>

@@ -10,32 +10,70 @@ using System.Windows.Media.Imaging;
 
 namespace Maccy.Windows;
 
-internal enum ClipFormat { Text, Html, Rtf, Files, Png, Dib, DibV5, LocalOnly }
+internal enum ClipFormat { Text, Html, Rtf, Files, Png, Dib, DibV5, LocalOnly, Jpeg, Tiff, Gif }
+
+// Older portable builds use the same encrypted profile. Their enum reader cannot
+// skip a new key inside Parts/Formats, but it can skip an optional data member.
+internal static class StoredFormats
+{
+    internal static Dictionary<ClipFormat, T> Split<T>(Dictionary<ClipFormat, T> parts, bool extended)
+    {
+        bool IsNew(ClipFormat key) => key is ClipFormat.Jpeg or ClipFormat.Tiff or ClipFormat.Gif;
+        if (parts == null || !parts.Keys.Any(IsNew)) return extended ? null : parts;
+        return parts.Where(pair => IsNew(pair.Key) == extended).ToDictionary(pair => pair.Key, pair => pair.Value);
+    }
+
+    internal static Dictionary<ClipFormat, T> Merge<T>(Dictionary<ClipFormat, T> existing, Dictionary<ClipFormat, T> incoming)
+    {
+        if (existing == null) return incoming;
+        if (incoming != null) foreach (var pair in incoming) existing[pair.Key] = pair.Value;
+        return existing;
+    }
+}
 
 [DataContract]
 internal sealed class Clip
 {
-    [DataMember] public Dictionary<ClipFormat, byte[]> Parts { get; set; } = new();
+    public Dictionary<ClipFormat, byte[]> Parts { get; private set; } = new();
+    [DataMember(Name = "Parts")] private Dictionary<ClipFormat, byte[]> LegacyParts
+    {
+        get => StoredFormats.Split(Parts, false);
+        set => Parts = StoredFormats.Merge(Parts, value);
+    }
+    [DataMember(EmitDefaultValue = false)] private Dictionary<ClipFormat, byte[]> ExtendedParts
+    {
+        get => StoredFormats.Split(Parts, true);
+        set => Parts = StoredFormats.Merge(Parts, value);
+    }
+
+    [DataMember(EmitDefaultValue = false)] public Dictionary<string, byte[]> NativeParts { get; set; }
+    internal static Clip FromText(string text)
+    {
+        var clip = new Clip();
+        clip.Parts[ClipFormat.Text] = Encoding.Unicode.GetBytes(text + "\0");
+        return clip;
+    }
 
     public string PlainText => Parts.TryGetValue(ClipFormat.Text, out var text)
         ? Encoding.Unicode.GetString(text).TrimEnd('\0') : null;
 
-    public bool HasImage => Parts.ContainsKey(ClipFormat.Png) || Parts.ContainsKey(ClipFormat.DibV5) || Parts.ContainsKey(ClipFormat.Dib);
+    internal static readonly ClipFormat[] ImageFormats = { ClipFormat.Png, ClipFormat.Jpeg, ClipFormat.Tiff, ClipFormat.Gif, ClipFormat.DibV5, ClipFormat.Dib };
+    public bool HasImage => ImageFormats.Any(Parts.ContainsKey);
 
     public string Kind => Parts.ContainsKey(ClipFormat.Files) ? "Files" : HasImage ? "Image"
         : Parts.ContainsKey(ClipFormat.Rtf) || Parts.ContainsKey(ClipFormat.Html) ? "Rich text" : "Text";
 
     public IEnumerable<KeyValuePair<ClipFormat, byte[]>> RestoreParts(bool plain)
     {
-        if (plain && (Parts.ContainsKey(ClipFormat.Text) || Kind == "Rich text"))
+        if (plain && Parts.TryGetValue(ClipFormat.Text, out var text))
         {
             if (Parts.TryGetValue(ClipFormat.Files, out var files)) yield return new(ClipFormat.Files, files);
-            yield return new(ClipFormat.Text, Encoding.Unicode.GetBytes((PlainText ?? PreviewText()) + "\0"));
+            yield return new(ClipFormat.Text, text);
             if (Parts.ContainsKey(ClipFormat.LocalOnly)) yield return new(ClipFormat.LocalOnly, new byte[4]);
             yield break;
         }
         // Applications can take the first native format they recognize. Offer rich formats before text.
-        foreach (var format in new[] { ClipFormat.Files, ClipFormat.Png, ClipFormat.DibV5, ClipFormat.Dib,
+        foreach (var format in new[] { ClipFormat.Files, ClipFormat.Png, ClipFormat.Jpeg, ClipFormat.Gif, ClipFormat.Tiff, ClipFormat.DibV5, ClipFormat.Dib,
                                         ClipFormat.Html, ClipFormat.Rtf, ClipFormat.Text, ClipFormat.LocalOnly })
             if (Parts.TryGetValue(format, out var value)) yield return new(format, value);
     }
@@ -90,11 +128,13 @@ internal sealed class Clip
         return Kind;
     }
 
-    public string Title()
+    public string Title(bool specialSymbols = true)
     {
         string title = PreviewText();
         if (title.Length > 1000) title = title.Substring(0, char.IsHighSurrogate(title[999]) ? 999 : 1000);
-        title = title.Replace("\uFFFC", "").Replace("\r\n", "⏎").Replace("\n", "⏎").Replace("\r", "⏎").Replace("\t", "⇥");
+        title = title.Replace("\uFFFC", "");
+        if (!specialSymbols) return title.Trim();
+        title = title.Replace("\r\n", "⏎").Replace("\n", "⏎").Replace("\r", "⏎").Replace("\t", "⇥");
         return Regex.Replace(title, @"^ +| +$", match => new string('·', match.Length));
     }
 
@@ -128,15 +168,25 @@ internal sealed class Clip
         return stream.ToArray();
     }
 
-    public BitmapSource ImagePreview(int maxSide)
+    public BitmapSource ImagePreview(int maxSide) => ImagePreview(maxSide, out _, out _, out _);
+
+    public BitmapSource ImagePreview(int maxSide, out int width, out int height, out int byteCount)
     {
-        byte[] bytes;
-        if (!Parts.TryGetValue(ClipFormat.Png, out bytes))
+        width = height = byteCount = 0;
+        foreach (var format in ImageFormats)
         {
-            if (!Parts.TryGetValue(ClipFormat.DibV5, out var dib) && !Parts.TryGetValue(ClipFormat.Dib, out dib)) return null;
-            bytes = AsBitmapFile(dib);
-            if (bytes == null) return null;
+            if (!Parts.TryGetValue(format, out var data)) continue;
+            var bytes = format == ClipFormat.Dib || format == ClipFormat.DibV5 ? AsBitmapFile(data) : data;
+            if (bytes == null) continue;
+            var image = Decode(bytes, maxSide, out width, out height);
+            if (image != null) { byteCount = data.Length; return image; }
         }
+        return null;
+    }
+
+    private static BitmapSource Decode(byte[] bytes, int maxSide, out int width, out int height)
+    {
+        width = height = 0;
         try
         {
             using var stream = new MemoryStream(bytes, false);
@@ -151,6 +201,8 @@ internal sealed class Clip
             else image.DecodePixelHeight = Math.Min(frame.PixelHeight, maxSide);
             image.EndInit();
             image.Freeze();
+            width = frame.PixelWidth;
+            height = frame.PixelHeight;
             return image;
         }
         catch (Exception ex) when (ex is IOException || ex is NotSupportedException || ex is FormatException ||

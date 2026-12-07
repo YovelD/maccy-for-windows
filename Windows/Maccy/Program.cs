@@ -12,6 +12,8 @@ internal static class Program
     {
         string instance = @"Local\" + Instance.Name;
         string directory = Instance.DirectoryPath;
+        if (Instance.IsPackaged && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MACCY_HISTORY_DIRECTORY")))
+            directory = Path.Combine(global::Windows.Storage.ApplicationData.Current.LocalFolder.Path, "History");
         using var opener = new EventWaitHandle(false, EventResetMode.AutoReset, instance + ".Open");
         using var mutex = new Mutex(true, instance, out bool first);
         if (!first) { if (Array.IndexOf(args, "--background") < 0) opener.Set(); return; }

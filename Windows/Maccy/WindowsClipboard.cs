@@ -13,11 +13,14 @@ internal sealed class ClipboardChangedException : IOException { }
 
 internal static class WindowsClipboard
 {
-    private const int MaxBytes = 32 * 1024 * 1024;
+    // Bound peak memory during encryption. Oversize representations do not discard smaller alternatives.
+    private const int CaptureBudget = 128 * 1024 * 1024;
     private static readonly Dictionary<ClipFormat, uint> Formats = new()
     {
-        [ClipFormat.Files] = 15, [ClipFormat.Png] = Register("PNG"), [ClipFormat.DibV5] = 17, [ClipFormat.Dib] = 8,
-        [ClipFormat.Html] = Register("HTML Format"), [ClipFormat.Rtf] = Register("Rich Text Format"), [ClipFormat.Text] = 13
+        [ClipFormat.Files] = 15, [ClipFormat.Png] = Register("PNG"), [ClipFormat.Jpeg] = Register("JFIF"),
+        [ClipFormat.Gif] = Register("GIF"), [ClipFormat.Tiff] = 6,
+        [ClipFormat.Html] = Register("HTML Format"), [ClipFormat.Rtf] = Register("Rich Text Format"), [ClipFormat.Text] = 13,
+        [ClipFormat.DibV5] = 17, [ClipFormat.Dib] = 8
     };
     private static readonly uint Exclude = Register("ExcludeClipboardContentFromMonitorProcessing");
     private static readonly uint Ignore = Register("Clipboard Viewer Ignore");
@@ -41,6 +44,8 @@ internal static class WindowsClipboard
     [DllImport("user32")] private static extern bool OpenClipboard(IntPtr owner);
     [DllImport("user32")] private static extern bool CloseClipboard();
     [DllImport("user32", SetLastError = true)] private static extern bool EmptyClipboard();
+    [DllImport("user32")] private static extern uint EnumClipboardFormats(uint previous);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetClipboardFormatName(uint format, System.Text.StringBuilder name, int capacity);
     [DllImport("user32")] private static extern bool IsClipboardFormatAvailable(uint format);
     [DllImport("user32")] private static extern IntPtr GetClipboardData(uint format);
     [DllImport("user32", SetLastError = true)] private static extern IntPtr SetClipboardData(uint format, IntPtr handle);
@@ -60,11 +65,18 @@ internal static class WindowsClipboard
         return id;
     }
 
-    private static string SourceApp()
+    private static string SourceApp(out string path)
     {
+        path = null;
         GetWindowThreadProcessId(GetClipboardOwner(), out int pid);
         if (pid == 0) return "";
-        try { using var process = Process.GetProcessById(pid); return process.ProcessName; }
+        try {
+            using var process = Process.GetProcessById(pid);
+            var name = process.ProcessName;
+            try { path = process.MainModule?.FileName; }
+            catch (Exception ex) when (ex is Win32Exception || ex is InvalidOperationException) { }
+            return name;
+        }
         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is Win32Exception) { return ""; }
     }
 
@@ -91,38 +103,77 @@ internal static class WindowsClipboard
         finally { GlobalUnlock(handle); }
     }
 
+    private static byte[] ReadBytes(uint format, ref int remaining, out bool oversized)
+    {
+        var handle = GetClipboardData(format);
+        ulong size = GlobalSize(handle).ToUInt64();
+        oversized = size > (ulong)remaining;
+        if (oversized || size == 0) return null;
+        var pointer = GlobalLock(handle);
+        if (pointer == IntPtr.Zero) return null;
+        try
+        {
+            var bytes = new byte[(int)size];
+            Marshal.Copy(pointer, bytes, 0, bytes.Length);
+            remaining -= bytes.Length;
+            return bytes;
+        }
+        finally { GlobalUnlock(handle); }
+    }
+
+    // Only copy self-contained data. OLE descriptors, delayed-render handles and shell
+    // object IDs have lifetimes tied to their owner and cannot safely be replayed as bytes.
+    private static bool IsPortableFormat(string name) =>
+        name.StartsWith("text/", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("application/", StringComparison.OrdinalIgnoreCase) ||
+        name is "Csv" or "Biff8" or "Biff12" or "XML Spreadsheet" or "Rich Text Format Without Objects";
+
+    private static void CaptureNativeParts(Clip clip, ref int remaining)
+    {
+        var name = new System.Text.StringBuilder(256);
+        for (uint id = EnumClipboardFormats(0); id != 0; id = EnumClipboardFormats(id))
+        {
+            if (id < 0xC000 || Formats.ContainsValue(id) || GetClipboardFormatName(id, name, name.Capacity) == 0) continue;
+            var key = name.ToString();
+            if (!IsPortableFormat(key)) continue;
+            var bytes = ReadBytes(id, ref remaining, out _);
+            if (bytes != null) (clip.NativeParts ??= new Dictionary<string, byte[]>()).Add(key, bytes);
+        }
+    }
+
     public static Clip Capture(IntPtr owner, string ignoredApps, out string source, out uint sequence)
         => Capture(owner, new Preferences { IgnoredApps = ignoredApps }, out source, out sequence);
 
     public static Clip Capture(IntPtr owner, Preferences options, out string source, out uint sequence)
+        => Capture(owner, options, out source, out sequence, out _);
+
+    public static Clip Capture(IntPtr owner, Preferences options, out string source, out uint sequence, out string sourcePath)
     {
         if (!OpenClipboard(owner)) throw new ClipboardBusyException();
         try
         {
-            source = SourceApp();
+            source = SourceApp(out sourcePath);
             if (Excluded() || IsIgnoredApp(source, options.IgnoredApps) == !options.Allowlist) return null;
             if (CaptureRules.FormatNames(options.IgnoredFormats).Any(name => IsClipboardFormatAvailable(
                 uint.TryParse(name, out var number) ? number : Register(name)))) return null;
             var clip = new Clip();
-            int remaining = MaxBytes;
+            int remaining = CaptureBudget;
             foreach (var pair in Formats)
             {
                 if (!IsClipboardFormatAvailable(pair.Value)) continue;
                 if (pair.Key switch { ClipFormat.Files => options.SkipFiles,
-                    ClipFormat.Png or ClipFormat.Dib or ClipFormat.DibV5 => options.SkipImages,
+                    _ when Clip.ImageFormats.Contains(pair.Key) => options.SkipImages,
                     _ => options.SkipText && string.IsNullOrWhiteSpace(options.Patterns) }) continue;
                 // Windows synthesizes both DIB versions. Keep one bitmap plus the original PNG, if advertised.
                 if (pair.Key == ClipFormat.Dib && clip.Parts.ContainsKey(ClipFormat.DibV5)) continue;
-                var handle = GetClipboardData(pair.Value);
-                ulong size = GlobalSize(handle).ToUInt64();
-                if (size == 0) continue;
-                if (size > (ulong)remaining) return null;
-                IntPtr pointer = GlobalLock(handle);
-                if (pointer == IntPtr.Zero) continue;
-                byte[] bytes = new byte[(int)size];
-                try { Marshal.Copy(pointer, bytes, 0, bytes.Length); }
-                finally { GlobalUnlock(handle); }
-                remaining -= bytes.Length;
+                var bytes = ReadBytes(pair.Value, ref remaining, out bool oversized);
+                if (bytes == null)
+                {
+                    if (oversized && !string.IsNullOrWhiteSpace(options.Patterns) &&
+                        pair.Key is ClipFormat.Text or ClipFormat.Html or ClipFormat.Rtf) return null;
+                    continue;
+                }
                 if (pair.Key == ClipFormat.Text)
                 {
                     int end = 0;
@@ -140,7 +191,8 @@ internal static class WindowsClipboard
                 clip.Parts.Remove(ClipFormat.Html);
                 clip.Parts.Remove(ClipFormat.Rtf);
             }
-            if (clip.Parts.Count == 0) return null;
+            if (clip.Parts.Count == 0 || (clip.Parts.Count == 1 && clip.PlainText is string plain && string.IsNullOrWhiteSpace(plain))) return null;
+            if (!options.SkipText && !options.SkipImages && !options.SkipFiles) CaptureNativeParts(clip, ref remaining);
             if (OptedOut(CloudAllowed)) clip.Parts.Add(ClipFormat.LocalOnly, new byte[4]);
             return clip;
         }
@@ -177,6 +229,9 @@ internal static class WindowsClipboard
         {
             if (expectedSequence.HasValue && !IsCurrent(expectedSequence.Value))
                 throw new ClipboardChangedException();
+            if ((!plain || !clip.Parts.ContainsKey(ClipFormat.Text)) && clip.NativeParts != null)
+                foreach (var pair in clip.NativeParts)
+                    if (IsPortableFormat(pair.Key)) buffers.Add(Register(pair.Key), Allocate(pair.Value));
             foreach (var pair in clip.RestoreParts(plain))
                 buffers.Add(pair.Key == ClipFormat.LocalOnly ? CloudAllowed : Formats[pair.Key], Allocate(pair.Value));
             buffers.Add(OwnWrite, Allocate(new byte[] { 1 }));

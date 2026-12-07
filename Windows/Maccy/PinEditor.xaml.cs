@@ -18,6 +18,11 @@ public partial class PinEditor : Window
         L.Translate(this);
         this.history = history;
         this.entry = entry;
+        if (entry.Pin == null)
+        {
+            Title = L.T("Edit item") + " · Maccy";
+            ShortcutPanel.Visibility = Visibility.Collapsed;
+        }
         Alias.Text = entry.Title;
         PinKey.ItemsSource = new[] { "" }.Concat(history.AvailableKeys(entry.Id)).ToList();
         PinKey.SelectedItem = entry.Pin;
@@ -27,7 +32,7 @@ public partial class PinEditor : Window
         Body.Text = clip.HasImage ? entry.RecognizedText ?? "Image" : clip.PreviewText();
         original = Body.Text;
         Body.TextChanged += (_, _) => Status.Text = rich && Body.Text != original
-            ? L.T("Saving edited content converts this pin to plain text.") : "";
+            ? L.T("Saving edited content converts this item to plain text.") : "";
         Loaded += (_, _) => { Alias.Focus(); Alias.SelectAll(); };
         PreviewKeyDown += (_, e) =>
         {
@@ -39,7 +44,7 @@ public partial class PinEditor : Window
     {
         try
         {
-            history.EditPin(entry.Id, Alias.Text, (string)PinKey.SelectedItem,
+            history.EditItem(entry.Id, Alias.Text, (string)PinKey.SelectedItem,
                 Body.IsReadOnly || Body.Text == original ? null : Body.Text);
             DialogResult = true;
         }

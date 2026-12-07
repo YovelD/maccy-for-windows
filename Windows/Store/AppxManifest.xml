@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap5 desktop desktop4 rescap">
+  <Identity Name="YovelD.MaccyForWindows.LocalTest" Publisher="CN=Maccy Local Test" Version="2.8.1.0" ProcessorArchitecture="neutral"/>
+  <Properties>
+    <DisplayName>Maccy for Windows (Local Test)</DisplayName>
+    <PublisherDisplayName>Maccy Local Test</PublisherDisplayName>
+    <Description>Keyboard-driven clipboard history for Windows. Unofficial port of Maccy.</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US"/>
+    <Resource Language="fr-FR"/>
+  </Resources>
+  <Applications>
+    <Application Id="Maccy" Executable="Maccy.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements DisplayName="Maccy for Windows (Local Test)"
+                          Description="Search and paste from your clipboard history"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"
+                          BackgroundColor="transparent"/>
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="Maccy.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="MaccyStartup" Enabled="false" DisplayName="Maccy for Windows (Local Test)"/>
+        </desktop:Extension>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="Maccy.Cli.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="Maccy.Cli.exe"/>
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+</Package>

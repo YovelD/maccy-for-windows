@@ -65,7 +65,7 @@ internal static partial class OfficeChecks
     private static IntPtr OpenPicker(Process app, IntPtr destination)
     {
         Focus(destination);
-        Keys(destination, 0x11, 0x12, 'Y');
+        Keys(destination, 0x11, 0x12, 0x7A);
         IntPtr picker = IntPtr.Zero;
         var retry = Stopwatch.StartNew();
         Until(() =>
@@ -73,7 +73,7 @@ internal static partial class OfficeChecks
             picker = Desktop.GetForegroundWindow();
             if (picker == destination && retry.ElapsedMilliseconds >= 1400)
             {
-                Keys(destination, 0x11, 0x12, 'Y');
+                Keys(destination, 0x11, 0x12, 0x7A);
                 retry.Restart();
             }
             ClipboardBackup.GetWindowThreadProcessId(picker, out int pid);
@@ -106,6 +106,64 @@ internal static partial class OfficeChecks
         Until(received, failure);
     }
 
+    private static void DragPins(Process app, IntPtr target, string directory, string first, string second)
+    {
+        var picker = OpenPicker(app, target);
+        foreach (var name in new[] { first, second })
+        {
+            SearchFor(picker, name);
+            Keys(picker, 0x11, 0x76);
+            Until(() => History.ReadIndex(directory).Items.Any(item => item.Title == name && item.Pin != null), "Could not pin " + name);
+        }
+        Keys(picker, 0x11, 'U');
+        Until(() => ((ValuePattern)Element(picker, "Query").GetCurrentPattern(ValuePattern.Pattern)).Current.Value == "",
+            "Ctrl+U did not clear the search field");
+        var list = Element(picker, "Results");
+        string SelectedName() => ((SelectionPattern)list.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection().Single().Current.Name;
+        Keys(picker, 0x21);
+        Until(() => SelectedName() == "Reusable greeting", "Page Up did not select the first pin.");
+        Keys(picker, 0x11, 'N');
+        Until(() => SelectedName() == first, "Ctrl+N did not select the next pin.");
+        Keys(picker, 0x11, 'P');
+        Until(() => SelectedName() == "Reusable greeting", "Ctrl+P did not select the preceding pin.");
+        Check(true, "Ctrl+U, Page Up and Ctrl+N/P navigate and clear a live picker");
+        Point At(string name)
+        {
+            var row = list.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.NameProperty, name));
+            var rect = row.Current.BoundingRectangle;
+            return new Point((int)(rect.Left + 20), (int)(rect.Top + rect.Height / 2));
+        }
+        void MouseButton(uint flags)
+        {
+            var strokes = new[] { new Stroke { Type = 0, Data = new StrokeData { Mouse = new Mouse { Flags = flags } } } };
+            if (SendInput(1, strokes, Marshal.SizeOf(typeof(Stroke))) != 1) throw new System.ComponentModel.Win32Exception();
+        }
+        var originalPosition = Forms.Cursor.Position;
+        try
+        {
+            var start = At(second);
+            var end = At(first);
+            Forms.Cursor.Position = start;
+            Until(() => SelectedName() == second, "Hover did not select the second pin.");
+            MouseButton(2);
+            try
+            {
+                Forms.Cursor.Position = new Point(start.X + 12, start.Y);
+                Thread.Sleep(180);
+                Forms.Cursor.Position = end;
+                Thread.Sleep(180);
+            }
+            finally { MouseButton(4); }
+            Until(() => History.ReadIndex(directory).Items.Where(i => i.Pin != null).Select(i => i.Title)
+                .SequenceEqual(new[] { "Reusable greeting", second, first }), "Dragging a pin did not persist its new order.");
+            Check(true, "Hover and drag reorder two pinned items in the live picker");
+        }
+        finally { Forms.Cursor.Position = originalPosition; }
+        Keys(picker, 0x1B);
+        foreach (var entry in History.ReadIndex(directory).Items.Where(e => e.Title == first || e.Title == second))
+            ScriptChecks.RunClient(directory, "delete " + entry.Id);
+    }
+
     internal static Bitmap TextImage(string text)
     {
         var image = new Bitmap(740, 95, PixelFormat.Format24bppRgb);
@@ -118,11 +176,13 @@ internal static partial class OfficeChecks
 
     internal static void Run()
     {
+        Forms.Application.OleRequired();
+        using var calls = new OfficeMessageFilter();
         var before = Desktop.GetForegroundWindow();
         string directory = Path.Combine(Path.GetTempPath(), "MaccyOffice-" + Guid.NewGuid().ToString("N"));
         var history = new History(directory);
         var options = history.Options.Copy();
-        options.Hotkey = 'Y';
+        options.Hotkey = 0x7A; // F11 avoids layout-specific printable key bindings in Office.
         options.OpeningModifiers = 3; // Ctrl+Alt
         options.Language = "en";
         options.PlainByDefault = true;
@@ -172,6 +232,7 @@ internal static partial class OfficeChecks
             backup.Track(app.Id);
             Until(() => File.Exists(Path.Combine(directory, "session.lock")) && app.WaitForInputIdle(100), "Maccy did not start.");
             Check(true, "The command written for Windows sign-in launches the isolated Maccy instance");
+            Check(ScriptChecks.RunClient(directory, "capture").Contains("paused"), "The isolated clipboard listener is ready");
             // Prove the shortcut is registered before producing clipboard events.
             IntPtr picker = OpenPicker(app, excelWindow);
             Keys(picker, 0x1B);
@@ -183,18 +244,32 @@ internal static partial class OfficeChecks
                 document.Content.Text = value;
                 Focus(wordWindow);
                 document.ActiveWindow.ActivePane.Activate();
-                document.Range(0, value.Length).Copy();
-                Until(() => History.ReadIndex(directory).Items.Any(item => item.Title.Contains(value)), "Word copy was not captured.");
+                document.Range(0, value.Length).Select();
+                Keys(wordWindow, 0x11, 'C');
+                Until(() => History.ReadIndex(directory).Items.Any(item => item.Title.Contains(value)),
+                    "Word copy was not captured: " + value);
             }
-            sheet.Range["A1"].Select();
+            Focus(excelWindow);
+            book.Activate();
+            sheet.Activate();
+            excel.Goto(sheet.Range["A1"]);
+            Keys(excelWindow, 0x1B);
             picker = OpenPicker(app, excelWindow);
             SearchFor(picker, first);
             Keys(picker, 0x12, 0x0D);
-            Receive(excelWindow, () => (string)sheet.Range["A1"].Value2 == first, "Word history selection did not paste into Excel A1.");
+            try { Receive(excelWindow, () => (string)sheet.Range["A1"].Value2 == first, "Word history selection did not paste into Excel A1."); }
+            catch
+            {
+                var used = History.ReadIndex(directory).Items.First(i => i.Title.Contains(first));
+                Console.WriteLine($"Expected item copied: {Forms.Clipboard.GetText().TrimEnd() == first}; selected count: {used.Copies}; " +
+                    $"Excel foreground: {Desktop.GetForegroundWindow() == excelWindow}; target A1 active: {excel.ActiveCell.Address == "$A$1"}");
+                throw;
+            }
             Check(!Forms.Clipboard.ContainsData(Forms.DataFormats.Rtf) && !Forms.Clipboard.ContainsData(Forms.DataFormats.Html),
                 "Default plain-text selection strips Word formatting on the way to Excel A1");
 
-            sheet.Range["A2"].Select();
+            excel.Goto(sheet.Range["A2"]);
+            var worksheetFocus = Desktop.FocusedControl(excelWindow);
             picker = OpenPicker(app, excelWindow);
             SearchFor(picker, second);
             Keys(picker, 0x11, 0x20);
@@ -203,9 +278,18 @@ internal static partial class OfficeChecks
             Keys(picker, 0x11, 0x20);
             Until(() => Element(picker, "Count").Current.Name.StartsWith("2 marked"), "The second stack item was not marked.");
             Keys(picker, 0x0D);
-            Until(() => Desktop.GetForegroundWindow() == excelWindow, "Stack did not return focus to Excel.");
+            Until(() => Desktop.GetForegroundWindow() == excelWindow &&
+                Desktop.FocusedControl(excelWindow) == worksheetFocus && Forms.Clipboard.GetText().TrimEnd() == second,
+                "The first stack item or the destination worksheet was not ready.");
             Keys(excelWindow, 0x11, 'V');
-            Receive(excelWindow, () => (string)sheet.Range["A2"].Value2 == second, "First stack paste did not arrive.");
+            try { Receive(excelWindow, () => (string)sheet.Range["A2"].Value2 == second, "First stack paste did not arrive."); }
+            catch
+            {
+                Console.WriteLine($"First cell received next item: {(string)sheet.Range["A2"].Value2 == first}; " +
+                    $"first item still staged: {Forms.Clipboard.GetText().TrimEnd() == second}; " +
+                    $"Excel foreground: {Desktop.GetForegroundWindow() == excelWindow}");
+                throw;
+            }
             sheet.Range["A3"].Select();
             Keys(excelWindow, 0x11, 'V');
             try { Receive(excelWindow, () => (string)sheet.Range["A3"].Value2 == first, "Second stack paste did not arrive."); }
@@ -232,6 +316,18 @@ internal static partial class OfficeChecks
             document.Content.Text = "";
             Focus(wordWindow);
             document.ActiveWindow.ActivePane.Activate();
+            document.Range(0, 0).Select();
+            picker = OpenPicker(app, wordWindow);
+            SearchFor(picker, imageText);
+            if (Element(picker, "CopyRecognizedText") == null) Keys(picker, 0x75);
+            Until(() => Element(picker, "CopyRecognizedText") != null, "OCR preview action did not appear.");
+            ((InvokePattern)Element(picker, "CopyRecognizedText").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            Until(() => Forms.Clipboard.GetText().Trim() == imageText, "Copy recognized text did not put the OCR text on the clipboard.");
+            Keys(picker, 0x1B);
+            Focus(wordWindow);
+            document.Range(0, 0).Paste();
+            Check(((string)document.Content.Text).Trim() == imageText, "One-click OCR text pasted into Word as text");
+            document.Content.Text = "";
             document.Range(0, 0).Select();
             picker = OpenPicker(app, wordWindow);
             SearchFor(picker, imageText);
@@ -274,6 +370,22 @@ internal static partial class OfficeChecks
             sheet.Range["A4"].Select();
             picker = OpenPicker(app, excelWindow);
             SearchFor(picker, third);
+            Keys(picker, 0x11, 0x71);
+            IntPtr unpinnedEditor = IntPtr.Zero;
+            Until(() => {
+                unpinnedEditor = Desktop.GetForegroundWindow();
+                ClipboardBackup.GetWindowThreadProcessId(unpinnedEditor, out int pid);
+                return pid == app.Id && Element(unpinnedEditor, "Body") != null;
+            }, "The unpinned item editor did not open.");
+            ((ValuePattern)Element(unpinnedEditor, "Body").GetCurrentPattern(ValuePattern.Pattern)).SetValue(third + " revised");
+            ((InvokePattern)Element(unpinnedEditor, "SaveButton").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            Until(() => History.ReadIndex(directory).Items.Any(item => item.Title.Contains(third) && item.Pin == null &&
+                item.Kind == "Text"), "Unpinned rich item was not saved as plain text.");
+            Keys(picker, 0x12, 0x0D);
+            Receive(excelWindow, () => (string)sheet.Range["A4"].Value2 == third + " revised", "Excel did not receive the unpinned edit.");
+            Check(true, "Unpinned Word clip edited in Maccy and pasted into Excel");
+            picker = OpenPicker(app, excelWindow);
+            SearchFor(picker, third);
             Keys(picker, 0x11, 0x76);
             Until(() => History.ReadIndex(directory).Items.Any(item => item.Title.Contains(third) && item.Pin != null), "The item was not pinned.");
             Keys(picker, 0x11, 0x71);
@@ -295,6 +407,7 @@ internal static partial class OfficeChecks
                 "The edited pin was not selected for paste.");
             Receive(excelWindow, () => (string)sheet.Range["A4"].Value2 == body, "Excel did not receive the edited pin.");
             Check(true, "The edited pin was found by its new alias and pasted its new content into Excel");
+            DragPins(app, excelWindow, directory, first, second);
             AdditionalFeatures(app, directory, wordWindow, document);
         }
         finally
@@ -308,10 +421,17 @@ internal static partial class OfficeChecks
             }
             finally
             {
-                if (book != null) book.Close(false);
-                if (excel != null) excel.Quit();
-                if (document != null) document.Close(false);
-                if (word != null) word.Quit(false);
+                void CloseScratch(Action close)
+                {
+                    try { close(); }
+                    catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x80010114) ||
+                        ex.ErrorCode == unchecked((int)0x80010108) || ex.ErrorCode == unchecked((int)0x800706BA))
+                    { /* The scratch Office window has already closed. */ }
+                }
+                if ((object)book != null) CloseScratch(() => book.Close(false));
+                if ((object)excel != null) CloseScratch(() => excel.Quit());
+                if ((object)document != null) CloseScratch(() => document.Close(false));
+                if ((object)word != null) CloseScratch(() => word.Quit(false));
                 app?.Dispose();
                 if (Desktop.IsWindow(before)) Desktop.SetForegroundWindow(before);
                 Directory.Delete(directory, true);

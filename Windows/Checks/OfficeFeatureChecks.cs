@@ -112,30 +112,13 @@ internal static partial class OfficeChecks
         var picker = OpenPicker(app, wordWindow);
         SearchFor(picker, visible);
         Keys(picker, 0x75); // configured preview F6
-        IntPtr preview = IntPtr.Zero;
-        try
-        {
-            Until(() => {
-                var window = AutomationElement.RootElement.FindFirst(TreeScope.Children, new AndCondition(
-                    new PropertyCondition(AutomationElement.ProcessIdProperty, app.Id),
-                    new PropertyCondition(AutomationElement.AutomationIdProperty, "ItemPreview")));
-                if (window == null) return false;
-                preview = (IntPtr)window.Current.NativeWindowHandle;
-                return IsWindowVisible(preview);
-            }, "Custom preview key did not open the preview.");
-        }
-        catch
-        {
-            var windows = AutomationElement.RootElement.FindAll(TreeScope.Children,
-                new PropertyCondition(AutomationElement.ProcessIdProperty, app.Id)).Cast<AutomationElement>();
-            Console.WriteLine("Fixture windows: " + string.Join(", ", windows.Select(w => w.Current.Name)) +
-                "; saved key: " + History.ReadIndex(directory).Options.Previewing);
-            throw;
-        }
-        Focus(preview);
-        Check(true, "The custom preview shortcut opens the selected item");
-        Keys(preview, 0x1B);
-        picker = OpenPicker(app, wordWindow);
+        Until(() => {
+            var pane = AutomationElement.FromHandle(picker).FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "CopyDetails"));
+            return pane != null && !pane.Current.IsOffscreen;
+        }, "Custom preview key did not open the attached preview.");
+        Check(Desktop.GetForegroundWindow() == picker, "The custom preview shortcut keeps the history picker active");
+        Keys(picker, 0x75);
         SearchFor(picker, visible);
         string selected = ScriptChecks.RunClient(directory, "get selected");
         Check(selected.Contains(visible) && selected.Contains("formats"), "Command-line get selected reads the actual picker selection");

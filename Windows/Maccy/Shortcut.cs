@@ -12,6 +12,7 @@ internal readonly struct Shortcut
     internal int VirtualKey => KeyInterop.VirtualKeyFromKey(Key);
     public override string ToString()
     {
+        if (Key == Key.None) return "";
         var parts = new[] { (ModifierKeys.Control, "Ctrl"), (ModifierKeys.Alt, "Alt"),
             (ModifierKeys.Shift, "Shift"), (ModifierKeys.Windows, "Win") };
         var modifiers = Modifiers;
@@ -21,6 +22,7 @@ internal readonly struct Shortcut
     internal static bool TryParse(string text, out Shortcut shortcut)
     {
         shortcut = default;
+        if (text == "") return true;
         var parts = (text ?? "").Split('+').Select(p => p.Trim()).ToArray();
         ModifierKeys mods = 0;
         foreach (var part in parts.Take(parts.Length - 1))
@@ -40,5 +42,19 @@ internal readonly struct Shortcut
         shortcut = new Shortcut(key, mods);
         return true;
     }
-    internal bool Matches(Key key, ModifierKeys mods) => Key == key && Modifiers == mods;
+    [System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern short VkKeyScan(char ch);
+
+    internal static bool MatchesSymbol(string symbol, Key key, ModifierKeys mods)
+    {
+        if (symbol?.Length != 1 || char.IsLetterOrDigit(symbol[0])) return false;
+        int chord = VkKeyScan(symbol[0]);
+        if (chord == -1 || KeyInterop.VirtualKeyFromKey(key) != (chord & 255)) return false;
+        var required = ModifierKeys.None;
+        if ((chord & 0x100) != 0) required |= ModifierKeys.Shift;
+        if ((chord & 0x200) != 0) required |= ModifierKeys.Control;
+        if ((chord & 0x400) != 0) required |= ModifierKeys.Alt;
+        return mods == (required | ModifierKeys.Control) || mods == (required | ModifierKeys.Alt);
+    }
+    internal bool Matches(Key key, ModifierKeys mods) => Key != Key.None && Key == key && Modifiers == mods;
 }

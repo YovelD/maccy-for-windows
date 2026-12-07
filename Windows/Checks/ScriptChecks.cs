@@ -55,6 +55,12 @@ internal static class ScriptChecks
             if (shell.ExitCode != 0) throw new InvalidOperationException("PowerShell did not receive the expected item");
             var json = RunClient(directory, "get 1");
             if (!json.Contains("Épingle de test")) throw new InvalidOperationException("Cold get returned the wrong content");
+            if (!RunClient(directory, "capture").Contains("\"paused\":true") ||
+                !RunClient(directory, "capture resume").Contains("\"paused\":false") ||
+                !RunClient(directory, "capture skip-next").Contains("\"skipNext\":true") ||
+                !RunClient(directory, "capture pause").Contains("\"skipNext\":false") ||
+                !History.ReadIndex(directory).Options.Paused) throw new InvalidOperationException("Scripted capture controls failed");
+            Console.WriteLine("OK  CLI queries, resumes, skips the next copy, and persists the pause state");
             RunClient(directory, "clear --all");
             RunClient(directory, "get 1", false);
             if (History.ReadIndex(directory).Items.Count != 0) throw new InvalidOperationException("Pinned item survived --all");

@@ -43,7 +43,13 @@ internal sealed class ClipboardBackup : NativeWindow, IDisposable
 
     private void Open()
     {
-        for (int i = 0; i < 30; i++) { if (OpenClipboard(Handle)) return; Thread.Sleep(20); }
+        for (int i = 0; i < 150; i++)
+        {
+            if (OpenClipboard(Handle)) return;
+            // Another process may be waiting for this STA to render a clipboard format.
+            Application.DoEvents();
+            Thread.Sleep(20);
+        }
         throw new InvalidOperationException("The desktop clipboard is busy.");
     }
     internal void Track(int pid) => owners.Add(pid);

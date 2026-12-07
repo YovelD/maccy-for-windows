@@ -61,7 +61,8 @@ internal static class Program
             {
                 using var backup = new ClipboardBackup();
                 backup.Track(System.Diagnostics.Process.GetCurrentProcess().Id);
-                ClipboardChecks(root);
+                try { ClipboardChecks(root); }
+                catch (Exception ex) { Console.Error.WriteLine(ex); throw; }
                 return 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -175,9 +176,9 @@ internal static class Program
         history.Add(rich, "Writer");
         original = history.Items.Single();
         history.TogglePin(original);
-        history.EditPin(original.Id, "template", "k", null);
+        history.EditItem(original.Id, "template", "k", null);
         Check(history.Load(history.Items.Single()).Parts.ContainsKey(ClipFormat.Rtf), "Alias and shortcut edits preserve rich content");
-        history.EditPin(original.Id, "template", "k", "updated");
+        history.EditItem(original.Id, "template", "k", "updated");
         history = new History(root);
         var edited = history.Items.Single();
         var body = history.Load(edited);
@@ -190,6 +191,22 @@ internal static class Program
         Check(new History(root).Items[0].Id == second.Id && !history.AvailableKeys(second.Id).Contains("k"),
             "Pin order persists and shortcuts are unique");
         history.Clear(true);
+        var settings = history.Options.Copy();
+        settings.Limit = 2;
+        settings.Sort = SortOrder.MostCopied;
+        history.Configure(settings);
+        foreach (var value in new[] { "A", "A", "A", "B", "B", "C" }) history.Add(Text(value), "fixture");
+        Check(new History(root).Items.Select(e => e.Title).SequenceEqual(new[] { "A", "C" }) &&
+            Directory.GetFiles(root, "*.clip").Length == 2, "A fresh C survives a full Most copied history and replaces B on disk");
+        var fresh = history.Items.Single(e => e.Title == "C");
+        history.EditItem(fresh.Id, fresh.Title, null, "changed");
+        var changed = new History(root).Items.Single(e => e.Id == fresh.Id);
+        Check(changed.Pin == null && changed.Title == "changed" && history.Load(changed).PlainText == "changed" &&
+            changed.First == fresh.First, "Unpinned content edit persists without changing identity, first-copy time or pin status");
+        history.TogglePin(changed);
+        foreach (var symbol in "[];'./-=\\") history.EditItem(changed.Id, changed.Title, symbol.ToString(), null);
+        Check(new History(root).Items.Single(e => e.Id == fresh.Id).Pin == "\\", "All nine punctuation pin shortcuts can be assigned and persisted");
+        history.Clear(true);
     }
 
     private static void SearchChecks()
@@ -200,6 +217,17 @@ internal static class Program
         Check(Search.Filter(values, "[", SearchMode.Regex).Count == 0, "Invalid regex is safe while typing");
         Check(Search.Filter(values, "fbb", SearchMode.Mixed).Count == 2, "Mixed search falls back to fuzzy");
         Check(Search.Filter(values, "z", SearchMode.Fuzzy).SequenceEqual(new[] { values[1], values[2], values[0] }), "Fuzzy ranking matches upstream fixtures");
+        var longQuery = new string('s', 65);
+        var longValues = new[] { new Entry { Title = longQuery }, new Entry { Title = longQuery + "!" } };
+        Check(Search.Filter(longValues, longQuery, SearchMode.Fuzzy).SequenceEqual(longValues.Take(1)),
+            "Fuzzy search reproduces the upstream full-string match for patterns longer than a machine word");
+        Check(LanguageDetection.Detect("Le jardin est plein de fleurs et les oiseaux chantent dans les arbres.")?.StartsWith("fr") == true,
+            "The offline Windows language detector identifies French for OCR recognizer selection");
+        string previousLanguage = L.Language;
+        L.Language = "de";
+        Check(L.Languages.Length == 43 && L.T("General") == "Allgemein" && L.T("Copy recognized text") != "Copy recognized text",
+            "All 43 upstream locales are available and German settings and preview actions use their translated labels");
+        L.Language = previousLanguage;
         Check(WindowsClipboard.IsIgnoredApp("KeepassXC", "Editor, keepassxc.EXE"), "Process exclusion handles case and executable suffix");
     }
 
@@ -214,8 +242,8 @@ internal static class Program
             Encoding.Unicode.GetString(plain[ClipFormat.Text]) == "Grüße 📋\0", "Plain restore retains Unicode and the cloud opt-out");
         var html = new Clip();
         html.Parts.Add(ClipFormat.Html, Encoding.UTF8.GetBytes("Version:1.0\r\n<html><!--StartFragment--><b>A &amp; B</b><!--EndFragment--></html>"));
-        Check(html.Title() == "A & B" && Encoding.Unicode.GetString(html.RestoreParts(true).Single().Value) == "A & B\0",
-            "HTML-only clipboard fragments produce plain text");
+        Check(html.Title() == "A & B" && html.RestoreParts(true).Single().Key == ClipFormat.Html,
+            "HTML-only fragments keep their native representation when plain text is unavailable");
         var files = new Clip();
         using (var stream = new MemoryStream())
         using (var writer = new BinaryWriter(stream))
@@ -242,6 +270,24 @@ internal static class Program
         var entry = history.Items.Single();
         Check(entry.Thumbnail?.Length > 0 && history.Load(entry).ImagePreview(100).PixelWidth == 2,
             "Native bitmap data produces a thumbnail and reloads from disk");
+        using (var picture = new System.Drawing.Bitmap(91, 47))
+        foreach (var (format, encoding) in new[] {
+            (ClipFormat.Jpeg, System.Drawing.Imaging.ImageFormat.Jpeg), (ClipFormat.Tiff, System.Drawing.Imaging.ImageFormat.Tiff),
+            (ClipFormat.Gif, System.Drawing.Imaging.ImageFormat.Gif) })
+        {
+            using var stream = new MemoryStream();
+            picture.Save(stream, encoding);
+            var original = new Clip();
+            original.Parts[format] = stream.ToArray();
+            history.Add(original, "fixture");
+            var reloaded = new History(root);
+            var stored = reloaded.Items.Single(e => e.Formats.ContainsKey(format));
+            var persisted = reloaded.Load(stored);
+            Check(persisted.ImagePreview(25, out int width, out int height, out int bytes)?.PixelWidth == 25 &&
+                width == 91 && height == 47 && bytes == stream.Length &&
+                persisted.RestoreParts(false).Single().Value.SequenceEqual(original.Parts[format]),
+                format + " preview reports the original dimensions and restores the original encoded bytes after restart");
+        }
         history.Add(Text(new string('x', 100000)), "");
         var text = history.Items.First(item => item.Kind == "Text");
         Check(text.Title.Length == 1000 && history.Load(text).PlainText.Length == 100000, "Full payload survives title truncation");
@@ -253,6 +299,9 @@ internal static class Program
         var history = new History(directory);
         var options = history.Options.Copy();
         options.Paused = true;
+        // A running copy of Maccy may own the default global shortcut on this station.
+        options.OpeningModifiers = 7;
+        options.Hotkey = 0x7A; // Ctrl+Alt+Shift+F11
         history.Configure(options);
         history.Add(Text("First"), "");
         history.Add(Text("Second"), "");
@@ -326,7 +375,7 @@ internal static class Program
                 ((ComboBox)editor.FindName("PinKey")).SelectedItem = "y";
                 ((Button)editor.FindName("SaveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }));
-            controller.EditPin();
+            controller.EditItem();
             Check(picker.Selected.Title == "Greeting" && picker.Selected.Pin == "y" && history.Load(picker.Selected).PlainText == "Hello from Maccy",
                 "Pin editor saves an alias, shortcut and replacement content");
             SettingsChecks.Run(application, controller, history, startup, server, directory);
@@ -334,6 +383,15 @@ internal static class Program
             application.Shutdown();
         }
         finally { server.Stop(); Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(registryPath, false); }
+    }
+
+    private static void Publish(Action write)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { write(); return; }
+            catch (COMException ex) when (ex.ErrorCode == unchecked((int)0x800401D0) && attempt < 12) { Pump(80); }
+        }
     }
 
     private static void ClipboardChecks(string directory)
@@ -349,7 +407,7 @@ internal static class Program
         var rich = new DataObject();
         rich.SetText("Grüße 📋");
         rich.SetData(DataFormats.Rtf, @"{\rtf1 Hello}");
-        Clipboard.SetDataObject(rich, true);
+        Publish(() => Clipboard.SetDataObject(rich, true));
         Pump(200);
         var entry = history.Items.Single();
         Check(entry.Title == "Grüße 📋" && history.Load(entry).Parts.ContainsKey(ClipFormat.Rtf), "WM_CLIPBOARDUPDATE captures Unicode and RTF");
@@ -373,27 +431,31 @@ internal static class Program
             var data = new DataObject();
             data.SetText("skip me");
             data.SetData(marker, new MemoryStream(new byte[4]));
-            Clipboard.SetDataObject(data, true);
+            Publish(() => Clipboard.SetDataObject(data, true));
             Pump(90);
             Check(history.Items.Count == 1, "Respects " + marker);
         }
         var local = new DataObject();
         local.SetText("local only");
         local.SetData("CanUploadToCloudClipboard", new MemoryStream(new byte[4]));
-        Clipboard.SetDataObject(local, true);
+        Publish(() => Clipboard.SetDataObject(local, true));
         var restricted = WindowsClipboard.Capture(picker.Handle, "", out _, out _);
         WindowsClipboard.Restore(picker.Handle, restricted, true);
         Check(Clipboard.ContainsData("CanUploadToCloudClipboard"), "Plain restore preserves cloud opt-out");
 
         var files = new StringCollection { @"C:\Example\one.txt", @"C:\例\two.png" };
-        Clipboard.SetFileDropList(files);
+        Publish(() => Clipboard.SetFileDropList(files));
         Pump(120);
+        var deadline = DateTime.UtcNow.AddSeconds(4);
+        while (!history.Items.Any(item => item.Kind == "Files") && DateTime.UtcNow < deadline) Pump(40);
         var fileClip = history.Load(history.Items.First(item => item.Kind == "Files"));
         WindowsClipboard.Restore(picker.Handle, fileClip, false);
         Check(Clipboard.GetFileDropList().Cast<string>().SequenceEqual(files.Cast<string>()), "Multiple Unicode file paths round-trip");
         var picture = BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgr24, null, new byte[] { 0, 0, 255, 0, 255, 0 }, 6);
-        Clipboard.SetImage(picture);
+        Publish(() => Clipboard.SetImage(picture));
         Pump(120);
+        deadline = DateTime.UtcNow.AddSeconds(4);
+        while (!history.Items.Any(item => item.Kind == "Image") && DateTime.UtcNow < deadline) Pump(40);
         var image = history.Items.First(item => item.Kind == "Image");
         var captured = history.Load(image);
         WindowsClipboard.Restore(picker.Handle, captured, false);
@@ -402,6 +464,33 @@ internal static class Program
         history.Add(large, "");
         Check(history.Load(history.Items.First(item => item.Kind == "Text" && item.Title.Length == 1000)).PlainText.Length == 100000,
             "Large payloads survive encrypted storage at full length");
+        Publish(() => Clipboard.SetText("   \t\r\n"));
+        Check(WindowsClipboard.Capture(picker.Handle, "", out _, out _) == null, "Whitespace-only clipboard text is skipped");
+        var native = new DataObject();
+        native.SetText("native format fixture");
+        byte[] csv = Encoding.UTF8.GetBytes("a,b\r\n1,2");
+        native.SetData("text/csv", new MemoryStream(csv));
+        Publish(() => Clipboard.SetDataObject(native, true));
+        var multi = WindowsClipboard.Capture(picker.Handle, "", out _, out _);
+        history.Add(multi, "fixture");
+        var savedNative = history.Load(history.Items.First(item => item.Title == "native format fixture"));
+        WindowsClipboard.Restore(picker.Handle, savedNative, false);
+        using (var restoredCsv = Clipboard.GetData("text/csv") as MemoryStream)
+            Check(restoredCsv != null && restoredCsv.ToArray().Take(csv.Length).SequenceEqual(csv),
+                "Named CSV format round-trips through native capture, encrypted history and restore");
+        WindowsClipboard.Restore(picker.Handle, savedNative, true);
+        Check(!Clipboard.ContainsData("text/csv") && Clipboard.GetText() == "native format fixture",
+            "Remove formatting drops auxiliary native formats when plain text is available");
+        using (var largeBytes = new MemoryStream(new byte[33 * 1024 * 1024]))
+        {
+            var largeData = new DataObject();
+            largeData.SetText("large published fixture");
+            largeData.SetData("application/octet-stream", largeBytes);
+            Publish(() => Clipboard.SetDataObject(largeData, true));
+            var capturedLarge = WindowsClipboard.Capture(picker.Handle, "", out _, out _);
+            Check(capturedLarge?.NativeParts?["application/octet-stream"].Length >= largeBytes.Length,
+                "A 33 MiB native representation and its text both survive clipboard capture");
+        }
         var settings = new PreferencesWindow(history.Options, _ => null);
         Check(((TextBox)settings.FindName("Limit")).Text == "200", "Preferences load saved values");
         settings.Close();

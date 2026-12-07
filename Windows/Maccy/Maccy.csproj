@@ -13,6 +13,9 @@
     <RootNamespace>Maccy.Windows</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../Maccy/Assets.xcassets/clipboard.fill.imageset/clipboard.fill.*_32.png;../../Maccy/Assets.xcassets/scissors.imageset/scissors_*_32.png;../../Maccy/Assets.xcassets/paperclip.imageset/clip.fill.*_32*.png" LogicalName="Tray.%(Filename).png"/>
+    <EmbeddedResource Include="../../Maccy/Settings/**/*.strings;../../Maccy/Views/**/*.strings;../../Maccy/**/Localizable.strings"
+        WithCulture="false" LogicalName="MaccyLabels/%(RecursiveDir)%(Filename).strings" />
     <Reference Include="Windows">
       <HintPath>$(MSBuildProgramFiles32)\Windows Kits\10\UnionMetadata\$(OcrSdkVersion)\Windows.winmd</HintPath>
       <Private>false</Private>

@@ -28,6 +28,7 @@ internal sealed class Row
     private string ShortcutLabel => (Key is "n" or "u" ? "Alt+" : "Ctrl+") + Key.ToUpperInvariant();
     public string Tip => Entry.Title + "\n" + L.T(Entry.Kind) + (Entry.Pin != null ? L.T(" · Pinned") : "") +
         (string.IsNullOrEmpty(Entry.Source) ? "" : " · " + Entry.Source);
+    public bool ShowSymbol => Entry.Pin != null || !History.Options.HideTypeIcons;
     public string Symbol => Entry.Pin != null ? "\uE718" : Entry.Kind switch
         { "Files" => "\uE8B7", "Image" => "\uEB9F", "Rich text" => "\uE8E9", _ => "\uE8D2" };
 }

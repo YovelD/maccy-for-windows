@@ -107,6 +107,7 @@
                         <ComboBox x:Name="SearchField"/>
                         <CheckBox x:Name="Symbols" Content="Show whitespace symbols"/>
                         <CheckBox x:Name="ShowTitle" Content="Show title"/>
+                        <CheckBox x:Name="TypeIcons" Content="Show item type icons"/>
                         <CheckBox x:Name="AppIcons" Content="Show source application icons"/>
                         <CheckBox x:Name="Swatches" Content="Show hex color swatches"/>
                         <CheckBox x:Name="ShowFooter" Content="Show footer"/>

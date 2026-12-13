@@ -88,6 +88,7 @@ public partial class PreferencesWindow : Window
         TrayIcon.SelectedIndex = (int)options.TrayIcon;
         Symbols.IsChecked = !options.HideSymbols;
         ShowTitle.IsChecked = !options.HideTitle;
+        TypeIcons.IsChecked = !options.HideTypeIcons;
         AppIcons.IsChecked = options.ShowAppIcons;
         Swatches.IsChecked = !options.HideSwatches;
         ShowFooter.IsChecked = !options.HideFooter;
@@ -210,6 +211,7 @@ public partial class PreferencesWindow : Window
         options.TrayIcon = (TrayIconStyle)TrayIcon.SelectedIndex;
         options.HideSymbols = Symbols.IsChecked != true;
         options.HideTitle = ShowTitle.IsChecked != true;
+        options.HideTypeIcons = TypeIcons.IsChecked != true;
         options.ShowAppIcons = AppIcons.IsChecked == true;
         options.HideSwatches = Swatches.IsChecked != true;
         options.HideFooter = ShowFooter.IsChecked != true;

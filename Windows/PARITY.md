@@ -2,12 +2,13 @@
 
 This comparison covers the Windows Store **2.8.1.0** package submitted for certification and the subsequent **portable preferences preview**. Both use Maccy 2.8.0 as their upstream baseline. Several upstream release highlights concern previews, pin shortcuts, drag-and-drop and accessibility. [Official release notes](https://github.com/p0deje/Maccy/releases/tag/2.8.0)
 
-## Current development build
+## Windows portable v2.8.2
 
-The changes below are in the new portable development build. The historical comparison below describes the earlier binaries. The submitted Store package predates this work.
+The [v2.8.2 portable release](https://github.com/YovelD/maccy-for-windows/releases/tag/v2.8.2) includes the following changes. The submitted Store package predates this work.
 
 | Workflow | Windows implementation and remaining limits |
 | --- | --- |
+| History appearance | **Preferences → Appearance** controls thumbnail height and preview width. You can hide item type icons independently of application icons. Pins keep their markers. |
 | History retention and editing | A fresh copy displaces an older unpinned item even under **Most copied**. Ctrl+F2 and the preview editor accept unpinned text and rich text. Editing content preserves the ID and copy history. Changing only an alias preserves the original formats. |
 | Attached preview | F2 toggles the pane while the list stays active. It shows the source when available, both copy times, copy count, original image dimensions and image representation size. Its edge can be dragged to save a new width. |
 | OCR | **Copy recognized text** copies the OCR result in one step and retains the cloud-clipboard opt-out. Selecting the image still restores the original. When multiple Windows OCR languages are installed, Maccy can use offline language detection on its first transcription and retry with a matching installed recognizer. Windows OCR and Apple Vision can still produce different results. |

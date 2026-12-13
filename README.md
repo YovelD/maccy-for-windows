@@ -6,7 +6,9 @@ An unofficial Windows port of [Maccy](https://github.com/p0deje/Maccy), the keyb
 
 Download [Maccy-Windows.zip](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip), extract it, and run `Maccy.exe`. The app requires Windows with .NET Framework 4.8.1. Copy an item, then press **Ctrl+Shift+C** to search your history.
 
-The port supports rich text, images with local OCR, file selections, editable pins and multi-item paste stacks. Clipboard history is encrypted for your Windows account. The interface is available in English and French.
+Press **F2** to preview a copy or extract text from an image, and **Ctrl+F2** to edit a text clip. You can drag pins to reorder them and paste multiple items in sequence. Under **Preferences → Appearance**, adjust thumbnail height or turn off **Show item type icons** for a more compact list.
+
+Clipboard history is encrypted for your Windows account. Shared controls use Maccy’s translations across 43 locales. Some Windows-specific labels fall back to English.
 
 See the [Windows guide](Windows/README.md) for keyboard shortcuts, clipboard filters, PowerShell commands, build instructions and tests.
 

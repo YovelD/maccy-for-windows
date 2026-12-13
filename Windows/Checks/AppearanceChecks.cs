@@ -44,6 +44,14 @@ internal static class AppearanceChecks
         history.Add(text, "test", typeof(Program).Assembly.Location);
         var picker = app.Windows.OfType<Picker>().Single();
         void Save(PreferencesWindow w) => w.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        TextBlock SymbolFor(Func<Row, bool> predicate)
+        {
+            var row = picker.Results.Items.Cast<Row>().Single(predicate);
+            picker.Results.ScrollIntoView(row);
+            picker.UpdateLayout();
+            var container = picker.Results.ItemContainerGenerator.ContainerFromItem(row);
+            return Find<TextBlock>(container, element => element.Name == "ItemSymbol");
+        }
         double RenderedHeight()
         {
             controller.Open();
@@ -58,7 +66,11 @@ internal static class AppearanceChecks
         }
         Check(new Preferences().ThumbnailHeight == 40 && new Preferences().AutoPreview && new Preferences().Delay == 1500 &&
             Math.Abs(RenderedHeight() - 40) <= 1, "Fresh preferences and rendered 40-unit thumbnail match upstream defaults");
+        Check(SymbolFor(row => row.HasThumbnail).IsVisible, "Image type icon is visible by default");
         dialog(w => {
+            Check(w.TypeIcons.IsChecked == true && Equals(w.TypeIcons.Content, "Afficher les icônes de type d’entrée"),
+                "The French appearance control starts checked");
+            w.TypeIcons.IsChecked = false;
             w.ImageHeight.Text = "201";
             Save(w);
             Check(w.IsVisible && w.Error.Text.Length > 0, "Invalid image height keeps Preferences open");
@@ -76,6 +88,8 @@ internal static class AppearanceChecks
             Check(!w.IsVisible, "Valid appearance controls save");
         });
         Check(Math.Abs(RenderedHeight() - 1) < 0.1, "Smallest thumbnail setting renders at one unit");
+        Check(SymbolFor(row => row.HasThumbnail).Visibility == Visibility.Collapsed &&
+            SymbolFor(row => row.Entry.Pin != null).IsVisible, "Hiding image icons frees their space and preserves the pin marker");
         Check(picker.SearchPanel.ActualHeight == 0 && picker.Query.IsKeyboardFocused && picker.Footer.Visibility == Visibility.Collapsed &&
             picker.PickerTitle.Visibility == Visibility.Collapsed, "Compact picker keeps type-to-search focused");
         picker.Query.SelectedText = "#387";
@@ -85,11 +99,15 @@ internal static class AppearanceChecks
         var title = Find<TextBlock>(picker.Results, block => block.Inlines.OfType<Run>().Any(run => run.Text == "#387"));
         Check(row?.Entry.Title == "#38796B" && picker.SearchPanel.ActualHeight > 0, "Typing reveals search and finds the title without whitespace markers");
         Check(row.AppIcon != null && row.Swatch?.Color == Color.FromRgb(0x38, 0x79, 0x6B), "Actual source icon and matching hex swatch available");
+        Check(SymbolFor(item => item == row).Visibility == Visibility.Collapsed && new History(directory).Options.HideTypeIcons,
+            "Filtered text rows hide type icons and the preference survives reopening the history");
         Check(title != null && title.Inlines.OfType<Run>().First().TextDecorations == TextDecorations.Underline,
             "Search match is underlined in the rendered row");
         foreach (var style in new[] { TrayIconStyle.Clipboard, TrayIconStyle.Scissors, TrayIconStyle.Paperclip })
             using (var icon = Appearance.TrayIcon(style)) Check(icon != null, "Loads packaged notification icon: " + style);
         dialog(w => {
+            Check(w.TypeIcons.IsChecked == false, "Preferences remember hidden type icons");
+            w.TypeIcons.IsChecked = true;
             w.ImageHeight.Text = "200";
             w.SearchField.SelectedIndex = (int)SearchFieldMode.Hidden;
             w.Swatches.IsChecked = false;
@@ -98,6 +116,8 @@ internal static class AppearanceChecks
             Save(w);
         });
         Check(Math.Abs(RenderedHeight() - 200) <= 1, "Largest setting renders a sharp 200-unit thumbnail from the original");
+        Check(SymbolFor(row => row.HasThumbnail).IsVisible && !new History(directory).Options.HideTypeIcons,
+            "Re-enabling type icons restores the rendered icon and saves the choice");
         picker.Query.SelectedText = "#38";
         picker.UpdateLayout();
         Check(picker.SearchPanel.ActualHeight == 0 && picker.Selected?.Title == "#38796B" &&

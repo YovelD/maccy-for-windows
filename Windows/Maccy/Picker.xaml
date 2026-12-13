@@ -41,7 +41,11 @@
               <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Shortcut}" Margin="8,0,2,0" Opacity=".76" FontSize="11" VerticalAlignment="Center"/>
                 <Image Source="{Binding AppIcon}" MaxWidth="16" MaxHeight="16" DockPanel.Dock="Left" VerticalAlignment="Center"/>
-                <TextBlock Text="{Binding Symbol}" Margin="4,0" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ItemSymbol" Text="{Binding Symbol}" Margin="4,0" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center">
+                  <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                    <DataTrigger Binding="{Binding ShowSymbol}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                  </Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
                 <Border Background="{Binding Swatch}" Width="12" Height="12" Margin="0,0,4,0" VerticalAlignment="Center">
                   <Border.Style><Style TargetType="Border"><Style.Triggers>
                     <DataTrigger Binding="{Binding Swatch}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>

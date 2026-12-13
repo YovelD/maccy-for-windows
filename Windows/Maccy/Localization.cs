@@ -49,6 +49,7 @@ internal static class L
         ["Hidden"] = "Masqué",
         ["Show whitespace symbols"] = "Afficher les symboles d’espacement",
         ["Show title"] = "Afficher le titre",
+        ["Show item type icons"] = "Afficher les icônes de type d’entrée",
         ["Show source application icons"] = "Afficher les icônes des applications sources",
         ["Show hex color swatches"] = "Afficher les échantillons de couleurs hexadécimales",
         ["Show footer"] = "Afficher le pied de fenêtre",

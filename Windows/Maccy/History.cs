@@ -33,7 +33,7 @@ internal sealed class Preferences
     [DataMember] public bool SkipText, SkipImages, SkipFiles, Allowlist, ClearOnQuit, ClearClipboard, PlainByDefault, AutoUpdate;
     [DataMember] public bool AutoPreview = true;
     [DataMember] public bool NotifyOnCapture, NotifyOnSelection, PlayFeedbackSound;
-    [DataMember] public bool HideTitle, HideFooter, HideSymbols, HideSwatches, ShowAppIcons, HideTray, RecentInTray, SkipClearPrompt;
+    [DataMember] public bool HideTitle, HideFooter, HideSymbols, HideTypeIcons, HideSwatches, ShowAppIcons, HideTray, RecentInTray, SkipClearPrompt;
     [DataMember] public MatchStyle Highlight;
     [DataMember] public SearchFieldMode SearchField;
     [DataMember] public TrayIconStyle TrayIcon;

@@ -32,7 +32,7 @@ internal static class Appearance
         if (Shell_NotifyIconGetRect(ref key, out var rect) != 0 || rect.Right <= rect.Left || rect.Bottom <= rect.Top) return null;
         return Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
     }
-    private static readonly Dictionary<string, ImageSource> sourceIcons = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, (ImageSource image, DateTime retry)> sourceIcons = new(StringComparer.OrdinalIgnoreCase);
 
     internal static Icon TrayIcon(TrayIconStyle style)
     {
@@ -57,7 +57,21 @@ internal static class Appearance
     {
         string key = entry.SourcePath ?? entry.Source;
         if (string.IsNullOrEmpty(key)) return null;
-        if (sourceIcons.TryGetValue(key, out var cached)) return cached;
+        // Async bindings can request the same process concurrently. Cache misses briefly
+        // too, since an older entry's source application may no longer be running.
+        lock (sourceIcons)
+        {
+            if (sourceIcons.TryGetValue(key, out var cached) && (cached.image != null || cached.retry > DateTime.UtcNow))
+                return cached.image;
+            var image = LoadSourceIcon(entry);
+            if (sourceIcons.Count >= 256) sourceIcons.Clear();
+            sourceIcons[key] = (image, DateTime.UtcNow.AddMinutes(1));
+            return image;
+        }
+    }
+
+    private static ImageSource LoadSourceIcon(Entry entry)
+    {
         string path = entry.SourcePath;
         try
         {
@@ -73,8 +87,7 @@ internal static class Appearance
             if (icon == null) return null;
             var image = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromWidthAndHeight(16, 16));
             image.Freeze();
-            if (sourceIcons.Count >= 256) sourceIcons.Clear();
-            return sourceIcons[key] = image;
+            return image;
         }
         catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is Win32Exception ||
             ex is InvalidOperationException || ex is UnauthorizedAccessException || ex is NotSupportedException) { return null; }

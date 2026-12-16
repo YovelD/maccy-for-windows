@@ -1,28 +1,44 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Controls.Primitives;
 using Forms = System.Windows.Forms;
 
 namespace Maccy.Windows;
 
-internal sealed class Row
+internal sealed class Row : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler PropertyChanged;
+    private string key;
     public History History { get; set; }
     public string Query { get; set; }
     public SearchMode MatchedBy { get; set; }
     public bool HasThumbnail => Entry.Thumbnail != null;
     public int ImageHeight => History.Options.ThumbnailHeight;
-    public ImageSource Thumbnail => History.Thumbnail(Entry);
-    public ImageSource AppIcon => History.Options.ShowAppIcons ? Appearance.SourceIcon(Entry) : null;
+    public bool ShowAppIcon => History.Options.ShowAppIcons && (Entry.SourcePath != null || !string.IsNullOrEmpty(Entry.Source));
+    public ImageSource AppIcon => Appearance.SourceIcon(Entry);
     public SolidColorBrush Swatch => History.Options.HideSwatches || HasThumbnail ? null : Appearance.HexSwatch(Entry.Title);
     public Entry Entry { get; set; }
-    public string Key { get; set; }
+    public string Key
+    {
+        get => key;
+        set
+        {
+            if (value == key) return;
+            key = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Shortcut)));
+        }
+    }
     public int StackIndex { get; set; }
     public string Shortcut => StackIndex > 0 ? string.Format(L.T("Stack {0}"), StackIndex) : string.IsNullOrEmpty(Key) ? "" : ShortcutLabel;
     private string ShortcutLabel => (Key is "n" or "u" ? "Alt+" : "Ctrl+") + Key.ToUpperInvariant();
@@ -37,6 +53,9 @@ public partial class Picker : Window
 {
     private readonly Controller app;
     private readonly System.Windows.Threading.DispatcherTimer previewTimer = new();
+    private readonly System.Windows.Threading.DispatcherTimer thumbnailTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly HashSet<Image> pendingThumbnails = new();
+    private bool loadingThumbnail;
     private bool? manualPreview;
     private double listWidth, dragWidth;
     private int dragX;
@@ -46,6 +65,8 @@ public partial class Picker : Window
     private Guid? pressedPin;
     private readonly MenuItem editAction;
     private bool refreshing;
+    private IReadOnlyList<Entry> unfilteredItems;
+    private Preferences unfilteredOptions;
     private readonly ContextMenu menu = new();
     private readonly List<Guid> marked = new();
     private readonly List<MenuItem> pinActions = new();
@@ -59,8 +80,10 @@ public partial class Picker : Window
     {
         this.app = app;
         InitializeComponent();
+        SearchCaret.Attach(Query);
         SourceInitialized += (_, _) => HwndSource.FromHwnd(Handle).AddHook(WatchUserResize);
         previewTimer.Tick += (_, _) => { previewTimer.Stop(); ShowPreview(); };
+        thumbnailTimer.Tick += LoadThumbnails;
         IsVisibleChanged += (_, _) => { if (!IsVisible) manualPreview = null; SchedulePreview(); };
         AddAction("Pin / unpin", "Alt+P", () => app.Pin());
         editAction = AddAction("Edit item…", "Ctrl+F2", app.EditItem);
@@ -120,6 +143,62 @@ public partial class Picker : Window
             if (title == "Delete item") item.InputGestureText = app.History.Options.Deleting.ToString();
             if (title == "Preview…") item.InputGestureText = app.History.Options.Previewing.ToString();
         }
+    }
+
+    private void ThumbnailChanged(object sender, DependencyPropertyChangedEventArgs args)
+    {
+        var image = (Image)sender;
+        pendingThumbnails.Remove(image);
+        if (args.Property == IsVisibleProperty && !image.IsVisible) return;
+        if (image.DataContext is not Row row || !row.HasThumbnail)
+        {
+            image.Source = null;
+            return;
+        }
+        var (source, enlarge) = row.History.Thumbnail(row.Entry);
+        image.MaxHeight = row.ImageHeight;
+        image.StretchDirection = enlarge ? StretchDirection.Both : StretchDirection.DownOnly;
+        image.Source = source;
+        if (enlarge && image.IsVisible)
+        {
+            pendingThumbnails.Add(image);
+            thumbnailTimer.Start();
+        }
+    }
+
+    private void ResultsScrolled(object sender, ScrollChangedEventArgs args)
+    {
+        if (args.VerticalChange == 0 || pendingThumbnails.Count == 0) return;
+        thumbnailTimer.Stop();
+        thumbnailTimer.Start();
+    }
+
+    private async void LoadThumbnails(object sender, EventArgs args)
+    {
+        thumbnailTimer.Stop();
+        if (loadingThumbnail) return;
+        loadingThumbnail = true;
+        try
+        {
+            // Decode one original at a time. A new scroll restarts the delay, and
+            // a recycled container must never receive the previous row's image.
+            while (pendingThumbnails.Count > 0 && !thumbnailTimer.IsEnabled)
+            {
+                var image = pendingThumbnails.First();
+                pendingThumbnails.Remove(image);
+                if (!image.IsVisible || image.DataContext is not Row row) continue;
+                BitmapSource source;
+                try { source = await Task.Run(() => row.History.Load(row.Entry).ImagePreview(400)); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
+                    ex is System.Security.Cryptography.CryptographicException || ex is System.Runtime.Serialization.SerializationException)
+                { continue; } // The indexed preview is still usable if the original disappeared.
+                if (source == null || !image.IsVisible || image.DataContext != row) continue;
+                row.History.RememberThumbnail(row.Entry, source);
+                image.StretchDirection = StretchDirection.DownOnly;
+                image.Source = source;
+            }
+        }
+        finally { loadingThumbnail = false; }
     }
 
     private void SchedulePreview()
@@ -218,8 +297,7 @@ public partial class Picker : Window
         manualPreview = null;
         HidePreview();
         marked.Clear();
-        Query.Clear();
-        Refresh(null);
+        ResetQuery(null);
         var point = Forms.Cursor.Position;
         lastPointer = point;
         var options = app.History.Options;
@@ -232,8 +310,14 @@ public partial class Picker : Window
         var scale = VisualTreeHelper.GetDpi(this);
         double panelWidth = Math.Min(options.PickerWidth ?? 450, area.Width / scale.DpiScaleX);
         Width = panelWidth;
-        double rowsHeight = Results.Items.Cast<Row>().Sum(row => row.HasThumbnail ? Math.Max(34, row.ImageHeight + 10) : 34);
-        Height = Math.Min(Math.Min(Math.Max(205, rowsHeight + 127), options.PickerHeight ?? 800), area.Height / scale.DpiScaleY);
+        double maxHeight = Math.Min(options.PickerHeight ?? 800, area.Height / scale.DpiScaleY);
+        double heightNeeded = 127;
+        foreach (Row row in Results.Items)
+        {
+            heightNeeded += row.HasThumbnail ? Math.Max(34, row.ImageHeight + 10) : 34;
+            if (heightNeeded >= maxHeight) break;
+        }
+        Height = Math.Min(Math.Max(205, heightNeeded), maxHeight);
         int width = (int)Math.Ceiling(Width * scale.DpiScaleX), height = (int)Math.Ceiling(Height * scale.DpiScaleY);
         if (options.Position == 1 || options.Position == 2 || options.Position == 4)
             point = new System.Drawing.Point(area.Left + (area.Width - width) / 2, area.Top + (area.Height - height) / 2);
@@ -256,24 +340,76 @@ public partial class Picker : Window
         Query.Focus();
     }
 
+    private IList<Row> Rows(string query)
+    {
+        var history = app.History;
+        var options = history.Options;
+        // Commit publishes a new list with pins first and the rest already sorted.
+        // Reusing the same ItemsSource also keeps WPF's recycled containers on reopen.
+        bool unfiltered = query.Length == 0 && marked.Count == 0;
+        var existing = unfiltered && unfilteredOptions == options ? Results.ItemsSource as ObservableCollection<Row> : null;
+        if (existing != null && unfilteredItems == history.Items) return existing;
+        var pinned = Search.Filter(history.Items.Where(item => item.Pin != null), query, options.Search, out var pinMode);
+        var recent = Search.Filter(history.Items.Where(item => item.Pin == null), query, options.Search, out var itemMode);
+        var ordered = options.PinsAtBottom ? recent.Concat(pinned) : pinned.Concat(recent);
+        int firstRecent = options.PinsAtBottom ? 0 : pinned.Count;
+        string Key(Entry entry, int index) => entry.Pin ?? (index - firstRecent < 9 ? (index - firstRecent + 1).ToString() : "");
+        Row Create(Entry entry, int index) => new() { History = history, Entry = entry, Key = Key(entry, index), Query = query,
+            MatchedBy = entry.Pin != null ? pinMode : itemMode };
+        if (!unfiltered)
+        {
+            unfilteredItems = null;
+            unfilteredOptions = null;
+            return ordered.Select(Create).ToList();
+        }
+
+        // Most captures change just one entry. Preserve the other containers and
+        // renumber their shortcuts. For bulk changes reset the collection once.
+        var retained = existing == null ? null : new HashSet<Entry>(unfilteredItems);
+        retained?.IntersectWith(history.Items);
+        unfilteredItems = history.Items;
+        unfilteredOptions = options;
+        if (existing == null || history.Items.Count + existing.Count - 2 * retained.Count > 10)
+            return new ObservableCollection<Row>(ordered.Select(Create));
+
+        for (int i = existing.Count - 1; i >= 0; i--)
+            if (!retained.Contains(existing[i].Entry)) existing.RemoveAt(i);
+        int index = 0;
+        foreach (var entry in ordered)
+        {
+            if (!retained.Contains(entry)) existing.Insert(index, Create(entry, index));
+            else
+            {
+                if (existing[index].Entry != entry) // Dragging or moving a pin.
+                    existing.Move(existing.IndexOf(existing.First(row => row.Entry == entry)), index);
+                existing[index].Key = Key(entry, index);
+            }
+            index++;
+        }
+        return existing;
+    }
+
     internal void Refresh(Guid? keep)
     {
         var history = app.History;
         var options = history.Options;
-        var pinned = Search.Filter(history.Items.Where(item => item.Pin != null), Query.Text, options.Search, out var pinMode)
-            .Select(item => new Row { History = history, Entry = item, Key = item.Pin, Query = Query.Text, MatchedBy = pinMode }).ToList();
-        var recent = Search.Filter(History.Sort(history.Items.Where(item => item.Pin == null), options.Sort), Query.Text, options.Search, out var itemMode)
-            .Select((item, index) => new Row { History = history, Entry = item, Key = index < 9 ? (index + 1).ToString() : "",
-                Query = Query.Text, MatchedBy = itemMode }).ToList();
-        List<Row> rows = (options.PinsAtBottom ? recent.Concat(pinned) : pinned.Concat(recent)).ToList();
-        marked.RemoveAll(id => !history.Items.Any(item => item.Id == id));
-        foreach (var row in rows) row.StackIndex = marked.IndexOf(row.Entry.Id) + 1;
+        if (marked.Count > 0) marked.RemoveAll(id => !history.Items.Any(item => item.Id == id));
         refreshing = true;
-        Results.ItemsSource = rows;
-        Results.SelectedItem = rows.FirstOrDefault(row => row.Entry.Id == keep)
-            ?? (Query.Text.Length == 0 ? recent.FirstOrDefault() : null) ?? rows.FirstOrDefault();
-        refreshing = false;
+        IList<Row> rows;
+        try
+        {
+            rows = Rows(Query.Text);
+            if (marked.Count > 0)
+                foreach (var row in rows) row.StackIndex = marked.IndexOf(row.Entry.Id) + 1;
+            if (Results.ItemsSource != rows) Results.ItemsSource = rows;
+            Results.SelectedItem = (keep.HasValue ? rows.FirstOrDefault(row => row.Entry.Id == keep) : null)
+                ?? (Query.Text.Length == 0 ? rows.FirstOrDefault(row => row.Entry.Pin == null) : null) ?? rows.FirstOrDefault();
+        }
+        finally { refreshing = false; }
         SchedulePreview();
+        // A reused list retains its offset. Reveal the pins above the selection
+        // first, then ensure the first unpinned item also fits if possible.
+        if (!keep.HasValue && Results.SelectedIndex > 0) Results.ScrollIntoView(rows[0]);
         if (Results.SelectedItem != null) Results.ScrollIntoView(Results.SelectedItem);
         Placeholder.Visibility = Query.Text == "" ? Visibility.Visible : Visibility.Hidden;
         // Keep the text box focusable for keyboard and IME input while the field is hidden.
@@ -295,7 +431,15 @@ public partial class Picker : Window
         ActionButton.IsEnabled = marked.Count > 0 || Selected != null;
     }
 
-    private void QueryChanged(object sender, TextChangedEventArgs args) { if (IsInitialized) Refresh(null); }
+    private void ResetQuery(Guid? keep)
+    {
+        refreshing = true;
+        try { Query.Clear(); }
+        finally { refreshing = false; }
+        Refresh(keep);
+    }
+
+    private void QueryChanged(object sender, TextChangedEventArgs args) { if (IsInitialized && !refreshing) Refresh(null); }
     private void SelectionChanged(object sender, SelectionChangedEventArgs args)
     { if (ActionButton != null && !refreshing) { ActionButton.IsEnabled = Selected != null; SchedulePreview(); AnnounceSelection(); } }
     internal void Mark(Entry entry)
@@ -307,8 +451,7 @@ public partial class Picker : Window
 
     internal void AfterEditing(Guid id)
     {
-        Query.Clear();
-        Refresh(id);
+        ResetQuery(id);
         Query.Focus();
     }
 

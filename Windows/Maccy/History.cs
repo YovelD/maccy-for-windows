@@ -103,6 +103,7 @@ internal sealed class History
     private readonly string index;
     private HistoryState state;
     private readonly Dictionary<Guid, (BitmapSource image, bool full)> thumbnails = new();
+    private readonly LinkedList<Guid> thumbnailOrder = new();
     public Preferences Options => state.Options;
     public IReadOnlyList<Entry> Items => state.Items;
 
@@ -156,21 +157,31 @@ internal sealed class History
     private string PayloadPath(Guid id) => Path.Combine(directory, id.ToString("N") + ".clip");
     public Clip Load(Entry entry) => Read<Clip>(PayloadPath(entry.StoredId));
 
-    internal BitmapSource Thumbnail(Entry entry)
+    // The picker can always size a row from the small PNG in the index. Reading and
+    // decrypting the original is deferred until the row stays on screen.
+    internal (BitmapSource image, bool enlarge) Thumbnail(Entry entry)
     {
-        if (entry.Thumbnail == null) return null;
-        if (!thumbnails.TryGetValue(entry.StoredId, out var cached))
+        var id = entry.StoredId;
+        if (!thumbnails.TryGetValue(id, out var cached))
         {
             using var stream = new MemoryStream(entry.Thumbnail, false);
             var bitmap = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             bitmap.Freeze();
-            if (thumbnails.Count >= 32) thumbnails.Clear();
-            cached = (bitmap, Math.Max(bitmap.PixelWidth, bitmap.PixelHeight) < 72);
+            cached = thumbnails[id] = (bitmap, Math.Max(bitmap.PixelWidth, bitmap.PixelHeight) < 72);
         }
-        if (!cached.full && cached.image.PixelHeight < Options.ThumbnailHeight && cached.image.PixelWidth < 340)
-            cached = (Load(entry).ImagePreview(400) ?? cached.image, true);
-        thumbnails[entry.StoredId] = cached;
-        return cached.image;
+        else thumbnailOrder.Remove(id);
+        thumbnailOrder.AddFirst(id);
+        if (thumbnailOrder.Count > 32)
+        {
+            thumbnails.Remove(thumbnailOrder.Last.Value);
+            thumbnailOrder.RemoveLast();
+        }
+        return (cached.image, !cached.full && cached.image.PixelHeight < Options.ThumbnailHeight && cached.image.PixelWidth < 340);
+    }
+
+    internal void RememberThumbnail(Entry entry, BitmapSource image)
+    {
+        if (thumbnails.ContainsKey(entry.StoredId)) thumbnails[entry.StoredId] = (image, true);
     }
 
     public static IEnumerable<Entry> Sort(IEnumerable<Entry> items, SortOrder order) =>
@@ -193,7 +204,11 @@ internal sealed class History
         var previous = state;
         state = next;
         var live = new HashSet<Guid>(retained.Select(item => item.StoredId));
-        foreach (var id in thumbnails.Keys.Where(id => !live.Contains(id)).ToArray()) thumbnails.Remove(id);
+        foreach (var id in thumbnails.Keys.Where(id => !live.Contains(id)).ToArray())
+        {
+            thumbnails.Remove(id);
+            thumbnailOrder.Remove(id);
+        }
         foreach (var entry in previous.Items.Where(item => !live.Contains(item.StoredId))) Reclaim(PayloadPath(entry.StoredId));
     }
 

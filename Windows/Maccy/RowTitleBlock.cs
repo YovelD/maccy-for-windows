@@ -13,11 +13,18 @@ public sealed class RowTitleBlock : TextBlock
 
     private void Render(Row row)
     {
-        Inlines.Clear();
-        if (row == null || row.HasThumbnail) return;
+        // Accessing Inlines makes WPF use its rich text model even for a single run.
+        if (row == null || row.HasThumbnail || string.IsNullOrEmpty(row.Query))
+        {
+            Text = row == null || row.HasThumbnail ? "" : row.Entry.Title;
+            return;
+        }
         string title = row.Entry.Title;
+        var ranges = Search.HighlightRanges(title, row.Query, row.MatchedBy);
+        if (ranges.Count == 0) { Text = title; return; }
+        Inlines.Clear();
         int offset = 0;
-        foreach (var (start, length) in Search.HighlightRanges(title, row.Query, row.MatchedBy))
+        foreach (var (start, length) in ranges)
         {
             if (start > offset) Inlines.Add(new Run(title.Substring(offset, start - offset)));
             var run = new Run(title.Substring(start, length));

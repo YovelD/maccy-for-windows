@@ -79,7 +79,7 @@ internal static class Program
             string current = ObjectName(GetThreadDesktop(GetCurrentThreadId()));
             if (!current.StartsWith("MaccyChecks-", StringComparison.Ordinal) ||
                 (native && ObjectName(GetProcessWindowStation()) != current)) return 2;
-            try { Run(native); return 0; }
+            try { Run(native, args.Contains("--performance")); return 0; }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         }
         string name = "MaccyChecks-" + Guid.NewGuid().ToString("N");
@@ -97,7 +97,7 @@ internal static class Program
         var desktop = CreateDesktop(name, IntPtr.Zero, IntPtr.Zero, 0, 0x1FF, IntPtr.Zero);
         if (desktop == IntPtr.Zero) throw new Win32Exception();
         string exe = typeof(Program).Assembly.Location;
-        var command = new StringBuilder("\"" + exe + "\" --worker" + (native ? " --clipboard" : ""));
+        var command = new StringBuilder("\"" + exe + "\" --worker" + (native ? " --clipboard" : args.Contains("--performance") ? " --performance" : ""));
         var startup = new Startup { Size = Marshal.SizeOf(typeof(Startup)), Desktop = ObjectName(GetProcessWindowStation()) + "\\" + name };
         if (!CreateProcess(exe, command, IntPtr.Zero, IntPtr.Zero, true, 0, IntPtr.Zero, null, ref startup, out var child))
             throw new Win32Exception();
@@ -128,12 +128,13 @@ internal static class Program
         Dispatcher.PushFrame(frame);
     }
 
-    private static void Run(bool native)
+    private static void Run(bool native, bool performance)
     {
         var root = Path.Combine(Path.GetTempPath(), "MaccyChecks-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
+            if (performance) { LargeHistoryChecks.Run(root); return; }
             HistoryChecks(root);
             SearchChecks();
             FormatChecks(root);

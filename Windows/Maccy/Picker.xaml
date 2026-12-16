@@ -26,7 +26,8 @@
       <Grid Grid.Row="2" Margin="5,0">
         <ListBox x:Name="Results" BorderThickness="0" HorizontalContentAlignment="Stretch"
             AutomationProperties.Name="Clipboard history" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-            VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+            ScrollViewer.CanContentScroll="True" ScrollViewer.ScrollChanged="ResultsScrolled"
+            VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
             AllowDrop="True" PreviewMouseLeftButtonDown="StartRowGesture" PreviewMouseMove="RowMoved"
             DragOver="PinDragOver" Drop="PinDropped" PreviewMouseLeftButtonUp="RowClicked" SelectionChanged="SelectionChanged">
           <ListBox.ItemContainerStyle>
@@ -40,7 +41,13 @@
             <DataTemplate>
               <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Shortcut}" Margin="8,0,2,0" Opacity=".76" FontSize="11" VerticalAlignment="Center"/>
-                <Image Source="{Binding AppIcon}" MaxWidth="16" MaxHeight="16" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                <Image MaxWidth="16" MaxHeight="16" DockPanel.Dock="Left" VerticalAlignment="Center">
+                  <Image.Style><Style TargetType="Image"><Style.Triggers>
+                    <DataTrigger Binding="{Binding ShowAppIcon}" Value="True">
+                      <Setter Property="Source" Value="{Binding AppIcon, IsAsync=True}"/>
+                    </DataTrigger>
+                  </Style.Triggers></Style></Image.Style>
+                </Image>
                 <TextBlock x:Name="ItemSymbol" Text="{Binding Symbol}" Margin="4,0" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center">
                   <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
                     <DataTrigger Binding="{Binding ShowSymbol}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
@@ -48,7 +55,7 @@
                 </TextBlock>
                 <Border Background="{Binding Swatch}" Width="12" Height="12" Margin="0,0,4,0" VerticalAlignment="Center">
                   <Border.Style><Style TargetType="Border"><Style.Triggers>
-                    <DataTrigger Binding="{Binding Swatch}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                    <Trigger Property="Background" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
                   </Style.Triggers></Style></Border.Style>
                 </Border>
                 <Grid>
@@ -57,8 +64,8 @@
                       <DataTrigger Binding="{Binding HasThumbnail}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                     </Style.Triggers></Style></TextBlock.Style>
                   </local:RowTitleBlock>
-                  <Image x:Name="HistoryImage" Source="{Binding Thumbnail}" MaxHeight="{Binding ImageHeight}" MaxWidth="340"
-                         Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" UseLayoutRounding="False"/>
+                  <Image x:Name="HistoryImage" DataContextChanged="ThumbnailChanged" IsVisibleChanged="ThumbnailChanged"
+                         MaxWidth="340" Stretch="Uniform" HorizontalAlignment="Left" UseLayoutRounding="False"/>
                 </Grid>
               </DockPanel>
             </DataTemplate>

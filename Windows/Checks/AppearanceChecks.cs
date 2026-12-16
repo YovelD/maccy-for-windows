@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Maccy.Windows;
 
 internal static class AppearanceChecks
@@ -98,7 +99,11 @@ internal static class AppearanceChecks
         var row = (Row)picker.Results.SelectedItem;
         var title = Find<TextBlock>(picker.Results, block => block.Inlines.OfType<Run>().Any(run => run.Text == "#387"));
         Check(row?.Entry.Title == "#38796B" && picker.SearchPanel.ActualHeight > 0, "Typing reveals search and finds the title without whitespace markers");
-        Check(row.AppIcon != null && row.Swatch?.Color == Color.FromRgb(0x38, 0x79, 0x6B), "Actual source icon and matching hex swatch available");
+        var sourceIcon = Find<Image>(picker.Results, icon => icon.DataContext == row && icon.MaxWidth == 16);
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (sourceIcon.Source == null && DateTime.UtcNow < deadline) Program.Pump(20);
+        Check(sourceIcon.Source is BitmapSource { IsFrozen: true } && row.Swatch?.Color == Color.FromRgb(0x38, 0x79, 0x6B),
+            "The source icon loads asynchronously alongside the matching hex swatch");
         Check(SymbolFor(item => item == row).Visibility == Visibility.Collapsed && new History(directory).Options.HideTypeIcons,
             "Filtered text rows hide type icons and the preference survives reopening the history");
         Check(title != null && title.Inlines.OfType<Run>().First().TextDecorations == TextDecorations.Underline,
@@ -115,7 +120,12 @@ internal static class AppearanceChecks
             w.Opening.Text = w.Pinning.Text = "";
             Save(w);
         });
-        Check(Math.Abs(RenderedHeight() - 200) <= 1, "Largest setting renders a sharp 200-unit thumbnail from the original");
+        Check(Math.Abs(RenderedHeight() - 200) <= 1, "The indexed thumbnail immediately reserves the requested 200 units");
+        var thumbnail = Find<Image>(picker.Results, image => image.Name == "HistoryImage" && image.DataContext is Row r && r.Entry.Id == original.Id);
+        deadline = DateTime.UtcNow.AddSeconds(5);
+        while ((thumbnail.Source as BitmapSource)?.PixelHeight != 300 && DateTime.UtcNow < deadline) Program.Pump(20);
+        Check(thumbnail.Source is BitmapSource { PixelHeight: 300, IsFrozen: true } && Math.Abs(thumbnail.ActualHeight - 200) <= 1,
+            "The original sharpens the visible thumbnail in place after scrolling stops");
         Check(SymbolFor(row => row.HasThumbnail).IsVisible && !new History(directory).Options.HideTypeIcons,
             "Re-enabling type icons restores the rendered icon and saves the choice");
         picker.Query.SelectedText = "#38";

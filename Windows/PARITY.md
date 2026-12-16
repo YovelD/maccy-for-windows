@@ -1,10 +1,14 @@
 # Differences from Maccy 2.8.0 for macOS
 
-This comparison covers the Windows Store **2.8.1.0** package submitted for certification and the subsequent **portable preferences preview**. Both use Maccy 2.8.0 as their upstream baseline. Several upstream release highlights concern previews, pin shortcuts, drag-and-drop and accessibility. [Official release notes](https://github.com/p0deje/Maccy/releases/tag/2.8.0)
+Both Windows editions use Maccy 2.8.0 as their upstream baseline. Several upstream release highlights concern previews, pin shortcuts, drag-and-drop and accessibility. [Official release notes](https://github.com/p0deje/Maccy/releases/tag/2.8.0)
+
+## Windows v2.8.3
+
+The history picker reuses unchanged rows, scrolls by pixel and loads source icons and larger thumbnails in the background. The search field keeps keyboard focus and the Windows caret blink interval while avoiding a rendering pause on opening. The [performance check](README.md#verification) exercises 1,000 entries before, during and after a search.
 
 ## Windows portable v2.8.2
 
-The [v2.8.2 portable release](https://github.com/YovelD/maccy-for-windows/releases/tag/v2.8.2) includes the following changes. The submitted Store package predates this work.
+The [v2.8.2 portable release](https://github.com/YovelD/maccy-for-windows/releases/tag/v2.8.2) includes the following changes. The original Store 2.8.1.0 package predates this work.
 
 | Workflow | Windows implementation and remaining limits |
 | --- | --- |

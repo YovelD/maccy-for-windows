@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$windowsRoot = (Get-Item -LiteralPath $PSScriptRoot).Parent.FullName
+$repoRoot = (Get-Item -LiteralPath $PSScriptRoot).Parent.FullName
 $sdkRoot = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
 $makeAppx = Get-ChildItem (Join-Path $sdkRoot 'bin') -Directory |
     Where-Object { $_.Name -match '^10\.0\.\d+\.\d+$' } |
@@ -39,10 +39,10 @@ if (!$LocalTest) {
     $manifest.SelectSingleNode('//*[local-name()="StartupTask"]').SetAttribute('DisplayName', $DisplayName)
 }
 
-$project = Join-Path $windowsRoot 'Maccy/Maccy.csproj'
+$project = Join-Path $repoRoot 'Maccy/Maccy.csproj'
 & dotnet build $project -c Release
 if ($LASTEXITCODE) { throw 'Release build failed.' }
-$build = Join-Path $windowsRoot 'Maccy/bin/Release/net481'
+$build = Join-Path $repoRoot 'Maccy/bin/Release/net481'
 $exe = Join-Path $build 'Maccy.exe'
 $version = [Reflection.AssemblyName]::GetAssemblyName($exe).Version
 if ($version.Revision -ne 0) { throw 'The fourth component of a Store package version must be zero.' }
@@ -60,7 +60,7 @@ try {
     $manifest.Save((Join-Path $layout 'AppxManifest.xml'))
 
     Add-Type -AssemblyName System.Drawing
-    $art = Join-Path $windowsRoot 'Assets/AppIcon.png'
+    $art = Join-Path $repoRoot 'Assets/AppIcon.png'
     $image = [Drawing.Image]::FromFile($art)
     try {
         foreach ($asset in @{ StoreLogo = 50; Square44x44Logo = 44; Square150x150Logo = 150 }.GetEnumerator()) {

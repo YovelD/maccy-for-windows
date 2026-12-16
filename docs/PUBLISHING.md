@@ -16,21 +16,21 @@ From the repository root, use PowerShell 7 on an x64 Windows build machine with 
 $identityName = Read-Host 'Package/Identity/Name'
 $publisher = Read-Host 'Package/Identity/Publisher (including CN=)'
 $publisherDisplayName = Read-Host 'Package/Properties/PublisherDisplayName'
-pwsh ./Windows/Store/Build-Msix.ps1 `
+pwsh ./Store/Build-Msix.ps1 `
   -IdentityName $identityName `
   -Publisher $publisher `
   -PublisherDisplayName $publisherDisplayName `
   -DisplayName 'Maccy for Windows (Unofficial)'
 ```
 
-Upload **`Windows/bin/Store/Maccy-Store_2.8.4.0_neutral.msix`**. The build compiles both executables, includes the upstream MIT license and offline privacy policy, and validates the package using MakeAppx. The file is unsigned at this stage. Microsoft signs it after it passes certification. The `LocalTest` package uses a separate identity for development. [Accepted packages and signing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
+Upload **`bin/Store/Maccy-Store_2.8.4.0_neutral.msix`**. The build compiles both executables, includes the upstream MIT license and offline privacy policy, and validates the package using MakeAppx. The file is unsigned at this stage. Microsoft signs it after it passes certification. The `LocalTest` package uses a separate identity for development. [Accepted packages and signing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
 
 ## 3. Test the submission build
 
 On a Windows test account with Developer Mode enabled, use a Windows SDK developer shell with `MakeAppx.exe` on PATH. Use a fresh layout directory and keep it in place while the test app is registered. To rehearse before reserving the name, run the build with `-LocalTest` and substitute the `Maccy-LocalTest` file below.
 
 ```powershell
-$package = Resolve-Path './Windows/bin/Store/Maccy-Store_2.8.4.0_neutral.msix'
+$package = Resolve-Path './bin/Store/Maccy-Store_2.8.4.0_neutral.msix'
 $layout = Join-Path $env:TEMP ('Maccy-layout-' + [guid]::NewGuid())
 MakeAppx.exe unpack /p $package /d $layout
 if ($LASTEXITCODE) { throw 'MSIX unpack failed.' }
@@ -56,9 +56,9 @@ In the product overview, select **Start your submission**. Complete the sections
 | --- | --- |
 | Pricing and availability | Select the markets, price and release timing you want. Choose **Free** if you want to match the GitHub release. Select manual publishing if you want to choose when the certified app goes live. |
 | Properties and age ratings | Choose the desktop utility category that fits. Complete the age-rating questionnaire. Disclose that the app accesses potentially personal data on the clipboard, processes it locally and saves it under the Windows user account. |
-| Privacy and support | Review [the privacy policy](Listing/Privacy.txt) and publish the same text at a stable HTTPS URL you control, for example on your project’s GitHub Pages site. Open it signed out and paste the URL into Partner Center. Supply a monitored support email or website in the public listing so the policy’s contact instructions lead somewhere. Review the in-app and hosted copies together when changing the policy. [Privacy and support fields](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/support-info) |
+| Privacy and support | Review [the privacy policy](../Store/Listing/Privacy.txt) and publish the same text at a stable HTTPS URL you control, for example on your project’s GitHub Pages site. Open it signed out and paste the URL into Partner Center. Supply a monitored support email or website in the public listing so the policy’s contact instructions lead somewhere. Review the in-app and hosted copies together when changing the policy. [Privacy and support fields](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/support-info) |
 | Packages | Upload the `Maccy-Store` file from step 2 and wait for Partner Center to validate its identity, version and device family. |
-| Store listings | Add [the desktop screenshot](Listing/Clipboard-history.png) and the English and French listing text. For the English trailer, extract [Maccy-Demo.zip](Listing/Maccy-Demo.zip), upload the MP4 and [its thumbnail](Listing/Demo-thumbnail.png), and enter **Search, pin and personalize your clipboard history** as the title. Both images and the video are 1920 × 1080. [Microsoft’s asset requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images) |
+| Store listings | Add [the desktop screenshot](../Store/Listing/Clipboard-history.png) and the English and French listing text. For the English trailer, extract [Maccy-Demo.zip](../Store/Listing/Maccy-Demo.zip), upload the MP4 and [its thumbnail](../Store/Listing/Demo-thumbnail.png), and enter **Search, pin and personalize your clipboard history** as the title. Both images and the video are 1920 × 1080. [Microsoft’s asset requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images) |
 | Submission options | Add the full-trust explanation and reviewer instructions below. Review the submission, then choose **Submit to the Store**. Monitor certification in Partner Center and publish the approved submission according to your selected release timing. |
 
 **Suggested listing description**
@@ -75,4 +75,4 @@ In the product overview, select **Start your submission**. Complete the sections
 
 ## Future updates
 
-Keep the same Partner Center product and package identity. Increase the version in [Windows/Directory.Build.props](../Directory.Build.props), leaving the fourth component zero, rebuild and create a new submission under the same product. After approval, Store customers receive updates through Microsoft Store. [Store package numbering](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
+Keep the same Partner Center product and package identity. Increase the version in [Directory.Build.props](../Directory.Build.props), leaving the fourth component zero, rebuild and create a new submission under the same product. After approval, Store customers receive updates through Microsoft Store. [Store package numbering](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)

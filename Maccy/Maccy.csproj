@@ -33,6 +33,6 @@
     <None Include="../Cli/bin/$(Configuration)/net481/Maccy.Cli.exe.config" Link="Maccy.Cli.exe.config" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Cli/Maccy.Cli.csproj" ReferenceOutputAssembly="false" />
     <InternalsVisibleTo Include="Maccy.Checks" />
-    <None Include="../../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

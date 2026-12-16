@@ -19,8 +19,18 @@ Press **F2** to preview a copy or extract text from an image, and **Ctrl+F2** to
 
 Clipboard history is encrypted for your Windows account. Shared controls use Maccy’s translations across 43 locales. Some Windows-specific labels fall back to English.
 
-See the [Windows guide](Windows/README.md) for keyboard shortcuts, clipboard filters, PowerShell commands, build instructions and tests.
+The [user guide](docs/GUIDE.md) covers keyboard shortcuts, clipboard filters, preferences and PowerShell commands.
+
+## Build from source
+
+After installing the [build prerequisites](docs/BUILDING.md), run this command from the repository root.
+
+```powershell
+dotnet build Maccy/Maccy.csproj -c Release
+```
+
+See how to [run the tests](docs/BUILDING.md#verification), [package the Microsoft Store edition](docs/PUBLISHING.md) or [compare the Windows and macOS versions](docs/PARITY.md).
 
 ## Credits and license
 
-Maccy and this port are distributed under the [MIT license](LICENSE). The Windows port uses [artwork](Windows/Assets) and [translations](Windows/Translations) from [Maccy 2.8.0](https://github.com/p0deje/Maccy/tree/2.8.0) by Alex Rodionov and the Maccy contributors. The original Swift sources are available in the [macOS repository](https://github.com/p0deje/Maccy).
+Maccy and this port are distributed under the [MIT license](LICENSE). The Windows port uses [artwork](Assets) and [translations](Translations) from [Maccy 2.8.0](https://github.com/p0deje/Maccy/tree/2.8.0) by Alex Rodionov and the Maccy contributors. The original Swift sources are available in the [macOS repository](https://github.com/p0deje/Maccy).

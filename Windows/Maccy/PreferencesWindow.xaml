@@ -89,6 +89,8 @@
             <TabItem Header="Appearance">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10">
+                        <Label Target="{Binding ElementName=Theme}" Content="History theme"/>
+                        <ComboBox x:Name="Theme"/>
                         <Label Target="{Binding ElementName=Position}" Content="Open history at"/>
                         <ComboBox x:Name="Position"/>
                         <Label Target="{Binding ElementName=Monitor}" Content="Display"/>

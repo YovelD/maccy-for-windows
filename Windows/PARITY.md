@@ -2,6 +2,10 @@
 
 Both Windows editions use Maccy 2.8.0 as their upstream baseline. Several upstream release highlights concern previews, pin shortcuts, drag-and-drop and accessibility. [Official release notes](https://github.com/p0deje/Maccy/releases/tag/2.8.0)
 
+## Windows v2.8.4
+
+The palette button changes the history window, menus and preview without clearing the search. System follows the Windows app mode. Light, Dark, Sage and Plum are also available under **Preferences → Appearance**. Windows high contrast takes priority.
+
 ## Windows v2.8.3
 
 The history picker reuses unchanged rows, scrolls by pixel and loads source icons and larger thumbnails in the background. The search field keeps keyboard focus and the Windows caret blink interval while avoiding a rendering pause on opening. The [performance check](README.md#verification) exercises 1,000 entries before, during and after a search.

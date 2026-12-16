@@ -71,6 +71,8 @@ public partial class PreferencesWindow : Window
         PauseCapture.IsChecked = options.Paused;
         ConfirmClear.IsChecked = !options.SkipClearPrompt;
         ClearSystem.IsChecked = options.ClearClipboard;
+        Theme.ItemsSource = Enum.GetNames(typeof(PickerTheme)).Select(L.T);
+        Theme.SelectedIndex = (int)options.Theme;
         Position.ItemsSource = new[] { "Pointer", "Screen center", "Active window", "Notification area", "Last position" }.Select(L.T);
         Position.SelectedIndex = options.Position;
         monitors = new[] { "" }.Concat(Forms.Screen.AllScreens.Select(m => m.DeviceName)).ToArray();
@@ -200,6 +202,7 @@ public partial class PreferencesWindow : Window
         options.Paused = PauseCapture.IsChecked == true;
         options.SkipClearPrompt = ConfirmClear.IsChecked != true;
         options.ClearClipboard = ClearSystem.IsChecked == true;
+        options.Theme = (PickerTheme)Theme.SelectedIndex;
         options.Position = Position.SelectedIndex;
         options.Screen = monitors[Monitor.SelectedIndex];
         options.AutoPreview = AutoPreview.IsChecked == true;

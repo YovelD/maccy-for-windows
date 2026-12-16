@@ -44,9 +44,11 @@ internal sealed class Row : INotifyPropertyChanged
     private string ShortcutLabel => (Key is "n" or "u" ? "Alt+" : "Ctrl+") + Key.ToUpperInvariant();
     public string Tip => Entry.Title + "\n" + L.T(Entry.Kind) + (Entry.Pin != null ? L.T(" · Pinned") : "") +
         (string.IsNullOrEmpty(Entry.Source) ? "" : " · " + Entry.Source);
-    public bool ShowSymbol => Entry.Pin != null || !History.Options.HideTypeIcons;
-    public string Symbol => Entry.Pin != null ? "\uE718" : Entry.Kind switch
-        { "Files" => "\uE8B7", "Image" => "\uEB9F", "Rich text" => "\uE8E9", _ => "\uE8D2" };
+    public string Symbol => Entry.Pin != null ? "\uE718" : History.Options.HideTypeIcons ? "" : Entry.Kind switch
+        { "Files" => "\uE8B7", "Image" => "\uEB9F", "Rich text" => "\uE8E9",
+          "Text" when Entry.Title.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                      Entry.Title.StartsWith("http://", StringComparison.OrdinalIgnoreCase) => "\uE71B",
+          _ => "\uE8E4" };
 }
 
 public partial class Picker : Window
@@ -67,7 +69,10 @@ public partial class Picker : Window
     private bool refreshing;
     private IReadOnlyList<Entry> unfilteredItems;
     private Preferences unfilteredOptions;
-    private readonly ContextMenu menu = new();
+    internal readonly ContextMenu ActionsMenu = new();
+    internal readonly ContextMenu ThemeMenu = new();
+    private readonly ResourceDictionary palette = new();
+    private bool MenuOpen => ActionsMenu.IsOpen || ThemeMenu.IsOpen;
     private readonly List<Guid> marked = new();
     private readonly List<MenuItem> pinActions = new();
     private Size initialResize;
@@ -80,6 +85,20 @@ public partial class Picker : Window
     {
         this.app = app;
         InitializeComponent();
+        foreach (var popup in new[] { ActionsMenu, ThemeMenu })
+        {
+            popup.Style = (Style)Resources["HistoryMenu"];
+            popup.Placement = PlacementMode.Custom;
+            popup.CustomPopupPlacementCallback = (size, target, _) => new[] {
+                new CustomPopupPlacement(new Point(target.Width - size.Width, target.Height), PopupPrimaryAxis.Horizontal),
+                new CustomPopupPlacement(new Point(target.Width - size.Width, -size.Height), PopupPrimaryAxis.Horizontal)
+            };
+        }
+        // Context menus live in separate popup windows. Share one palette across all three trees.
+        Resources.MergedDictionaries.Add(palette);
+        ActionsMenu.Resources.MergedDictionaries.Add(palette);
+        ThemeMenu.Resources.MergedDictionaries.Add(palette);
+        UpdateTheme();
         SearchCaret.Attach(Query);
         SourceInitialized += (_, _) => HwndSource.FromHwnd(Handle).AddHook(WatchUserResize);
         previewTimer.Tick += (_, _) => { previewTimer.Stop(); ShowPreview(); };
@@ -92,15 +111,53 @@ public partial class Picker : Window
         AddAction("Mark / unmark for stack", "Ctrl+Space", () => Mark(Selected));
         AddAction("Preview…", "F2", () => app.Preview());
         AddAction("Delete item", "Alt+Delete", () => app.Delete());
-        menu.Items.Add(new Separator());
+        ActionsMenu.Items.Add(new Separator());
         AddAction("Clear unpinned…", "Ctrl+Shift+Delete", () => app.Clear(false));
         AddAction("Clear all…", "Ctrl+Shift+Backspace", () => app.Clear(true));
         AddAction("Preferences…", "Ctrl+,", () => app.Settings());
         AddAction("Quit Maccy", "", app.Quit);
         UpdateLabels();
         PreviewKeyDown += OnKey;
-        menu.Closed += (_, _) => SchedulePreview();
-        Deactivated += (_, _) => { if (!menu.IsOpen && !Confirming) Hide(); };
+        ActionsMenu.Closed += (_, _) => SchedulePreview();
+        ThemeMenu.Closed += (_, _) => { Query.Focus(); SchedulePreview(); };
+        Deactivated += (_, _) => { if (!MenuOpen && !Confirming) Hide(); };
+    }
+
+    internal void UpdateTheme()
+    {
+        var next = PickerColors.Palette(PickerColors.Resolve(app.History.Options.Theme), SystemParameters.HighContrast);
+        if (palette.MergedDictionaries.Count == 0) palette.MergedDictionaries.Add(next);
+        else palette.MergedDictionaries[0] = next;
+    }
+
+    private void OpenThemes(object sender, RoutedEventArgs args)
+    {
+        ThemeMenu.Items.Clear();
+        foreach (PickerTheme theme in Enum.GetValues(typeof(PickerTheme)))
+        {
+            var colors = PickerColors.Palette(PickerColors.Resolve(theme), SystemParameters.HighContrast);
+            var swatch = new Border { Background = (Brush)colors["Accent"], CornerRadius = new CornerRadius(7),
+                Width = 14, Height = 14, Margin = new Thickness(0, 0, 9, 0) };
+            var item = new MenuItem { Header = L.T(theme.ToString()), Icon = swatch, Style = (Style)Resources["HistoryAction"],
+                IsCheckable = true, IsChecked = app.History.Options.Theme == theme };
+            item.Click += (_, _) => {
+                if (app.History.Options.Theme == theme) return;
+                var options = app.History.Options.Copy();
+                options.Theme = theme;
+                app.History.Configure(options);
+                UpdateTheme();
+            };
+            ThemeMenu.Items.Add(item);
+        }
+        ThemeMenu.PlacementTarget = ThemeButton;
+        ThemeMenu.IsOpen = true;
+        SchedulePreview();
+    }
+
+    private void ClearSearch(object sender, RoutedEventArgs args)
+    {
+        Query.Clear();
+        Query.Focus();
     }
 
     private IntPtr WatchUserResize(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -122,9 +179,9 @@ public partial class Picker : Window
 
     private MenuItem AddAction(string title, string keys, Action action)
     {
-        var item = new MenuItem { Header = title, Tag = title, InputGestureText = keys };
+        var item = new MenuItem { Header = title, Tag = title, InputGestureText = keys, Style = (Style)Resources["HistoryAction"] };
         item.Click += (_, _) => action();
-        menu.Items.Add(item);
+        ActionsMenu.Items.Add(item);
         return item;
     }
     internal void UpdateLabels()
@@ -135,7 +192,11 @@ public partial class Picker : Window
         System.Windows.Automation.AutomationProperties.SetName(Results, L.T("Clipboard history"));
         System.Windows.Automation.AutomationProperties.SetName(MenuButton, L.T("History menu"));
         MenuButton.ToolTip = L.T("History menu");
-        foreach (var item in menu.Items.OfType<MenuItem>())
+        System.Windows.Automation.AutomationProperties.SetName(ThemeButton, L.T("History theme"));
+        ThemeButton.ToolTip = L.T("History theme");
+        System.Windows.Automation.AutomationProperties.SetName(ClearButton, L.T("Clear search"));
+        ClearButton.ToolTip = L.T("Clear search") + " (Ctrl+U)";
+        foreach (var item in ActionsMenu.Items.OfType<MenuItem>())
         {
             var title = (string)item.Tag;
             item.Header = L.T(title);
@@ -204,7 +265,7 @@ public partial class Picker : Window
     private void SchedulePreview()
     {
         previewTimer.Stop();
-        if (!IsVisible || Selected == null || Confirming || menu.IsOpen || manualPreview == false ||
+        if (!IsVisible || Selected == null || Confirming || MenuOpen || manualPreview == false ||
             (manualPreview == null && !app.History.Options.AutoPreview))
         {
             HidePreview();
@@ -224,7 +285,7 @@ public partial class Picker : Window
 
     private void ShowPreview()
     {
-        if (!IsVisible || Selected == null || Confirming || menu.IsOpen) return;
+        if (!IsVisible || Selected == null || Confirming || MenuOpen) return;
         if (!IsPreviewOpen)
         {
             listWidth = Width;
@@ -286,9 +347,8 @@ public partial class Picker : Window
     {
         editAction.IsEnabled = Selected?.CanEdit == true;
         foreach (var item in pinActions) item.IsEnabled = Selected?.Pin != null;
-        menu.PlacementTarget = MenuButton;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
-        menu.IsOpen = true;
+        ActionsMenu.PlacementTarget = MenuButton;
+        ActionsMenu.IsOpen = true;
         SchedulePreview();
     }
 
@@ -311,10 +371,12 @@ public partial class Picker : Window
         double panelWidth = Math.Min(options.PickerWidth ?? 450, area.Width / scale.DpiScaleX);
         Width = panelWidth;
         double maxHeight = Math.Min(options.PickerHeight ?? 800, area.Height / scale.DpiScaleY);
-        double heightNeeded = 127;
+        // Reserve the header, list insets and frame, then only the visible optional controls.
+        double heightNeeded = 55 + (options.HideFooter ? 0 : 44) +
+            (options.SearchField == SearchFieldMode.Always ? 43 : 0);
         foreach (Row row in Results.Items)
         {
-            heightNeeded += row.HasThumbnail ? Math.Max(34, row.ImageHeight + 10) : 34;
+            heightNeeded += row.HasThumbnail ? Math.Max(36, row.ImageHeight + 10) : 36;
             if (heightNeeded >= maxHeight) break;
         }
         Height = Math.Min(Math.Max(205, heightNeeded), maxHeight);
@@ -412,11 +474,12 @@ public partial class Picker : Window
         if (!keep.HasValue && Results.SelectedIndex > 0) Results.ScrollIntoView(rows[0]);
         if (Results.SelectedItem != null) Results.ScrollIntoView(Results.SelectedItem);
         Placeholder.Visibility = Query.Text == "" ? Visibility.Visible : Visibility.Hidden;
+        ClearButton.Visibility = Query.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         // Keep the text box focusable for keyboard and IME input while the field is hidden.
         bool showSearch = options.SearchField == SearchFieldMode.Always ||
             (options.SearchField == SearchFieldMode.DuringSearch && Query.Text.Length > 0);
         SearchPanel.Height = showSearch ? double.NaN : 0;
-        SearchPanel.Margin = showSearch ? new Thickness(12, 3, 12, 8) : new Thickness(0);
+        SearchPanel.Margin = showSearch ? new Thickness(12, 0, 12, 8) : new Thickness(0);
         PickerTitle.Visibility = options.HideTitle ? Visibility.Collapsed : Visibility.Visible;
         Footer.Visibility = options.HideFooter ? Visibility.Collapsed : Visibility.Visible;
         Empty.Text = L.T(Query.Text != "" ? "No matching items" : options.Paused ? "Clipboard capture is paused" : "Copy something to start your history");

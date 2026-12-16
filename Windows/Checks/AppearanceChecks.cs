@@ -68,7 +68,37 @@ internal static class AppearanceChecks
         Check(new Preferences().ThumbnailHeight == 40 && new Preferences().AutoPreview && new Preferences().Delay == 1500 &&
             Math.Abs(RenderedHeight() - 40) <= 1, "Fresh preferences and rendered 40-unit thumbnail match upstream defaults");
         Check(SymbolFor(row => row.HasThumbnail).IsVisible, "Image type icon is visible by default");
+        Check(history.Options.Theme == PickerTheme.System &&
+            PickerColors.Resolve(PickerTheme.System) is PickerTheme.Light or PickerTheme.Dark,
+            "The default history theme follows the Windows app mode");
+        var contrast = PickerColors.Palette(PickerTheme.Plum, true);
+        Check(contrast["Surface"] == SystemColors.WindowBrush && contrast["SelectedInk"] == SystemColors.HighlightTextBrush,
+            "High contrast overrides the custom history palette");
+        picker.MenuButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(picker.ActionsMenu.IsOpen && picker.ActionsMenu.Items.OfType<Separator>().Any(), "History actions open with their separator");
+        picker.ActionsMenu.IsOpen = false;
+        picker.Query.Text = "#387";
+        var selected = picker.Selected;
+        picker.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(picker.ThemeMenu.IsOpen && picker.ThemeMenu.Items.Count == Enum.GetValues(typeof(PickerTheme)).Length,
+            "All history themes are available directly in the picker");
+        var plum = (MenuItem)picker.ThemeMenu.Items[(int)PickerTheme.Plum];
+        Check(picker.ThemeMenu.Items.OfType<MenuItem>().Single(item => item.IsChecked) == picker.ThemeMenu.Items[0],
+            "The menu indicates the current theme");
+        plum.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        picker.ThemeMenu.IsOpen = false;
+        Program.Pump(40);
+        var expected = PickerColors.Palette(PickerTheme.Plum, SystemParameters.HighContrast);
+        Check(((SolidColorBrush)picker.Background).Color == ((SolidColorBrush)expected["Surface"]).Color &&
+            picker.Query.Text == "#387" && picker.Selected == selected && new History(directory).Options.Theme == PickerTheme.Plum,
+            "Switching themes recolors the picker, preserves the query and selection and saves the choice");
+        picker.ClearButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(picker.Query.Text == "" && picker.Query.IsKeyboardFocused && picker.ClearButton.Visibility == Visibility.Collapsed,
+            "Clearing the search restores keyboard input");
         dialog(w => {
+            Check(w.Theme.SelectedIndex == (int)PickerTheme.Plum && Equals(w.Theme.SelectedItem, "Prune"),
+                "The French preferences show the current theme");
+            w.Theme.SelectedIndex = (int)PickerTheme.Sage;
             Check(w.TypeIcons.IsChecked == true && Equals(w.TypeIcons.Content, "Afficher les icônes de type d’entrée"),
                 "The French appearance control starts checked");
             w.TypeIcons.IsChecked = false;
@@ -89,6 +119,9 @@ internal static class AppearanceChecks
             Check(!w.IsVisible, "Valid appearance controls save");
         });
         Check(Math.Abs(RenderedHeight() - 1) < 0.1, "Smallest thumbnail setting renders at one unit");
+        var sage = PickerColors.Palette(PickerTheme.Sage, SystemParameters.HighContrast);
+        Check(((SolidColorBrush)picker.ActionButton.Background).Color == ((SolidColorBrush)sage["Accent"]).Color &&
+            new History(directory).Options.Theme == PickerTheme.Sage, "Saving preferences updates and persists the picker accent");
         Check(SymbolFor(row => row.HasThumbnail).Visibility == Visibility.Collapsed &&
             SymbolFor(row => row.Entry.Pin != null).IsVisible, "Hiding image icons frees their space and preserves the pin marker");
         Check(picker.SearchPanel.ActualHeight == 0 && picker.Query.IsKeyboardFocused && picker.Footer.Visibility == Visibility.Collapsed &&

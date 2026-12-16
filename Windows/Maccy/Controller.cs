@@ -199,7 +199,11 @@ internal sealed class Controller : IDisposable
 
     private void Notice(string message) => tray.ShowBalloonTip(3500, "Maccy", L.T(message), Forms.ToolTipIcon.Info);
     private void SystemAppearanceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs args) =>
-        application.Dispatcher.BeginInvoke(new Action(() => { if (!disposed) UpdateTrayAppearance(); }));
+        application.Dispatcher.BeginInvoke(new Action(() => {
+            if (disposed) return;
+            UpdateTrayAppearance();
+            picker.UpdateTheme();
+        }));
 
     private void UpdateTrayAppearance()
     {
@@ -520,6 +524,7 @@ internal sealed class Controller : IDisposable
         if (checkNow) CheckForUpdates();
         L.Language = options.Language;
         UpdateTrayAppearance();
+        picker.UpdateTheme();
         picker.UpdateLabels();
         Refresh();
         return null;

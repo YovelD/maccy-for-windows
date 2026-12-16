@@ -14,6 +14,7 @@ internal enum SearchMode { Exact, Fuzzy, Regex, Mixed }
 internal enum MatchStyle { Bold, Italic, Underline, Color }
 internal enum SearchFieldMode { Always, DuringSearch, Hidden }
 internal enum TrayIconStyle { Maccy, Clipboard, Scissors, Paperclip }
+internal enum PickerTheme { System, Light, Dark, Sage, Plum }
 
 [DataContract]
 internal sealed class Preferences
@@ -37,6 +38,7 @@ internal sealed class Preferences
     [DataMember] public MatchStyle Highlight;
     [DataMember] public SearchFieldMode SearchField;
     [DataMember] public TrayIconStyle TrayIcon;
+    [DataMember] public PickerTheme Theme;
     [DataMember] public int? ImageHeight, PreviewWidth;
     [DataMember] public int? PickerWidth, PickerHeight;
     public int ThumbnailHeight => Math.Max(1, Math.Min(ImageHeight ?? 40, 200));

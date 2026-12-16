@@ -1,10 +1,90 @@
 <Window x:Class="Maccy.Windows.Picker" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Maccy.Windows" Title="Maccy" Width="446" Height="360"
-    WindowStyle="None" ResizeMode="CanResizeWithGrip" MinWidth="250" MinHeight="130" ShowInTaskbar="False" Topmost="True"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Maccy.Windows" Title="Maccy" Width="450" Height="360"
+    WindowStyle="None" ResizeMode="CanResize" MinWidth="250" MinHeight="176" ShowInTaskbar="False" Topmost="True"
     WindowStartupLocation="Manual" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True"
-    Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
-    TextElement.Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
-  <Border BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1">
+    Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="0" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="9"/>
+  </WindowChrome.WindowChrome>
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="{DynamicResource Badge}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Box" CornerRadius="6" Background="{TemplateBinding Background}" BorderThickness="1"
+                    BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="Box" Property="Opacity" Value=".85"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value=".7"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".55"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="16"/>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="{DynamicResource Field}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style x:Key="HistoryMenu" TargetType="ContextMenu">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ContextMenu">
+            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource Surface}" Padding="4">
+              <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="HistoryAction" TargetType="MenuItem">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Border x:Name="Item" Background="Transparent" Padding="10,6" CornerRadius="5">
+              <DockPanel>
+                <TextBlock x:Name="Gesture" DockPanel.Dock="Right" FontSize="12" Margin="20,0,0,0" Text="{TemplateBinding InputGestureText}"/>
+                <ContentPresenter ContentSource="Icon" VerticalAlignment="Center"/>
+                <ContentPresenter ContentSource="Header"/>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Gesture" Property="Text" Value="✓"/></Trigger>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="Item" Property="Background" Value="{DynamicResource Selection}"/>
+                <Setter Property="Foreground" Value="{DynamicResource SelectedInk}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Item" Property="Opacity" Value=".55"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="9" Background="{DynamicResource Surface}">
     <Grid x:Name="Layout">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <Grid x:Name="HistoryPanel">
@@ -12,81 +92,167 @@
         <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
-      <DockPanel Margin="14,9,10,5">
-        <Button x:Name="MenuButton" DockPanel.Dock="Right" Content="•••" Width="32" Padding="0,1"
-            AutomationProperties.Name="History menu" ToolTip="History menu" Click="OpenMenu"/>
-        <TextBlock x:Name="PickerTitle" MouseLeftButtonDown="DragTitle" Text="Maccy" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <DockPanel Margin="16,8,10,6">
+        <Button x:Name="MenuButton" DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource ToolButton}" Click="OpenMenu"/>
+        <Button x:Name="ThemeButton" DockPanel.Dock="Right" Content="&#xE790;" Style="{StaticResource ToolButton}" Click="OpenThemes"/>
+        <StackPanel x:Name="PickerTitle" Orientation="Horizontal" Background="Transparent" MouseLeftButtonDown="DragTitle">
+          <Border Width="23" Height="23" CornerRadius="6" Background="{DynamicResource Accent}">
+            <Path Stroke="{DynamicResource OnAccent}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeEndLineCap="Round"
+                  VerticalAlignment="Center" HorizontalAlignment="Center" Data="M3,2 H1 V15 H12 V2 H10 M4,1 H9 V4 H4 Z M4,8 H9 M4,11 H7"/>
+          </Border>
+          <TextBlock Text="Maccy" Margin="8,0,0,1" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </StackPanel>
       </DockPanel>
       <Grid x:Name="SearchPanel" Grid.Row="1" ClipToBounds="True">
-        <TextBox x:Name="Query" Padding="8,5" VerticalContentAlignment="Center" AutomationProperties.Name="Search clipboard history"
-            TextChanged="QueryChanged"/>
-        <TextBlock x:Name="Placeholder" Text="Search clipboard history" Margin="10,0" VerticalAlignment="Center"
-            IsHitTestVisible="False" Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"/>
+        <Border x:Name="SearchBox" Background="{DynamicResource Field}" CornerRadius="8" BorderThickness="1" Height="35">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+              <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <DockPanel>
+            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="11,0,8,0"
+                       Foreground="{DynamicResource Muted}"/>
+            <Button x:Name="ClearButton" DockPanel.Dock="Right" Style="{StaticResource ToolButton}" FontSize="11"
+                    Content="&#xE711;" Margin="0,0,3,0" Click="ClearSearch"/>
+            <Grid Margin="0,0,5,0">
+              <TextBox x:Name="Query" Padding="0" VerticalContentAlignment="Center" TextChanged="QueryChanged"/>
+              <TextBlock x:Name="Placeholder" Margin="2,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         IsHitTestVisible="False" Foreground="{DynamicResource Muted}"/>
+            </Grid>
+          </DockPanel>
+        </Border>
       </Grid>
-      <Grid Grid.Row="2" Margin="5,0">
+      <Grid Grid.Row="2" Margin="8,0,8,7">
         <ListBox x:Name="Results" BorderThickness="0" HorizontalContentAlignment="Stretch"
-            AutomationProperties.Name="Clipboard history" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            Background="Transparent" Foreground="{DynamicResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
             ScrollViewer.CanContentScroll="True" ScrollViewer.ScrollChanged="ResultsScrolled"
             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
             AllowDrop="True" PreviewMouseLeftButtonDown="StartRowGesture" PreviewMouseMove="RowMoved"
             DragOver="PinDragOver" Drop="PinDropped" PreviewMouseLeftButtonUp="RowClicked" SelectionChanged="SelectionChanged">
+          <ListBox.Resources>
+            <Style TargetType="ScrollBar">
+              <Style.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                  <Setter Property="Width" Value="12"/>
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                          <Track.DecreaseRepeatButton>
+                            <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                          </Track.DecreaseRepeatButton>
+                          <Track.Thumb>
+                            <Thumb>
+                              <Thumb.Template><ControlTemplate TargetType="Thumb">
+                                <Border Background="Transparent">
+                                  <Border Margin="4,0,2,0" CornerRadius="3" Background="{DynamicResource Muted}" Opacity=".7"/>
+                                </Border>
+                              </ControlTemplate></Thumb.Template>
+                            </Thumb>
+                          </Track.Thumb>
+                          <Track.IncreaseRepeatButton>
+                            <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                          </Track.IncreaseRepeatButton>
+                        </Track>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </ListBox.Resources>
           <ListBox.ItemContainerStyle>
             <Style TargetType="ListBoxItem">
-              <Setter Property="Padding" Value="7,5"/><Setter Property="MinHeight" Value="34"/>
-              <Setter Property="AutomationProperties.Name" Value="{Binding Entry.Title}"/>
-              <Setter Property="ToolTip" Value="{Binding Tip}"/>
+              <Setter Property="MinHeight" Value="36"/>
+              <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+              <Setter Property="AutomationProperties.Name" Value="{Binding Entry.Title, Mode=OneTime}"/>
+              <Setter Property="ToolTip" Value="{Binding Tip, Mode=OneTime}"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ListBoxItem">
+                    <Grid Background="Transparent">
+                      <Border x:Name="SelectionBox" CornerRadius="7" Visibility="Collapsed" Background="{DynamicResource Selection}">
+                        <Border x:Name="Rail" Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left" Margin="2,0"/>
+                      </Border>
+                      <ContentPresenter Margin="11,5,9,5" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="SelectionBox" Property="Visibility" Value="Visible"/>
+                        <Setter Property="Foreground" Value="{DynamicResource SelectedInk}"/>
+                        <Setter TargetName="Rail" Property="Background" Value="{DynamicResource Accent}"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
             </Style>
           </ListBox.ItemContainerStyle>
           <ListBox.ItemTemplate>
             <DataTemplate>
               <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding Shortcut}" Margin="8,0,2,0" Opacity=".76" FontSize="11" VerticalAlignment="Center"/>
+                <Border DockPanel.Dock="Right" x:Name="Keys" CornerRadius="4" Padding="6,2" Margin="8,0,0,0"
+                        Background="{DynamicResource Badge}" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Shortcut}" Foreground="{DynamicResource Muted}" FontSize="11" FontWeight="SemiBold"/>
+                </Border>
                 <Image MaxWidth="16" MaxHeight="16" DockPanel.Dock="Left" VerticalAlignment="Center">
                   <Image.Style><Style TargetType="Image"><Style.Triggers>
-                    <DataTrigger Binding="{Binding ShowAppIcon}" Value="True">
+                    <DataTrigger Binding="{Binding ShowAppIcon, Mode=OneTime}" Value="True">
                       <Setter Property="Source" Value="{Binding AppIcon, IsAsync=True}"/>
+                      <Setter Property="Margin" Value="0,0,6,0"/>
                     </DataTrigger>
                   </Style.Triggers></Style></Image.Style>
                 </Image>
-                <TextBlock x:Name="ItemSymbol" Text="{Binding Symbol}" Margin="4,0" FontFamily="Segoe MDL2 Assets" FontSize="15" VerticalAlignment="Center">
-                  <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-                    <DataTrigger Binding="{Binding ShowSymbol}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                  </Style.Triggers></Style></TextBlock.Style>
+                <TextBlock x:Name="ItemSymbol" Text="{Binding Symbol, Mode=OneTime}" Width="16" Margin="0,0,10,0" FontFamily="Segoe MDL2 Assets"
+                           FontSize="15" VerticalAlignment="Center" Opacity=".8">
+                  <TextBlock.Style><Style TargetType="TextBlock">
+                    <Style.Triggers>
+                      <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                    </Style.Triggers></Style></TextBlock.Style>
                 </TextBlock>
-                <Border Background="{Binding Swatch}" Width="12" Height="12" Margin="0,0,4,0" VerticalAlignment="Center">
+                <Border Background="{Binding Swatch, Mode=OneTime}" Width="14" Height="14" CornerRadius="4" Margin="0,0,7,0" VerticalAlignment="Center">
                   <Border.Style><Style TargetType="Border"><Style.Triggers>
                     <Trigger Property="Background" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
                   </Style.Triggers></Style></Border.Style>
                 </Border>
                 <Grid>
-                  <local:RowTitleBlock Item="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-                    <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-                      <DataTrigger Binding="{Binding HasThumbnail}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                    </Style.Triggers></Style></TextBlock.Style>
-                  </local:RowTitleBlock>
+                  <local:RowTitleBlock TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                   <Image x:Name="HistoryImage" DataContextChanged="ThumbnailChanged" IsVisibleChanged="ThumbnailChanged"
                          MaxWidth="340" Stretch="Uniform" HorizontalAlignment="Left" UseLayoutRounding="False"/>
                 </Grid>
               </DockPanel>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Shortcut}" Value=""><Setter TargetName="Keys" Property="Visibility" Value="Collapsed"/></DataTrigger>
+              </DataTemplate.Triggers>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
         <TextBlock x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="12"
-            Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" IsHitTestVisible="False"/>
+            Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
       </Grid>
-      <Border x:Name="Footer" Grid.Row="3" Padding="12,6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}">
+      <Border x:Name="Footer" Grid.Row="3" Padding="18,7,12,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
         <DockPanel>
-          <Button x:Name="ActionButton" DockPanel.Dock="Right" Padding="8,2" Click="UseSelected"/>
-          <TextBlock x:Name="Count" FontSize="12" VerticalAlignment="Center"/>
+          <Button x:Name="ActionButton" DockPanel.Dock="Right" Padding="13,0" Height="28" FontWeight="SemiBold"
+                  Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" Click="UseSelected"/>
+          <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBlock x:Name="Count" FontSize="12" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
       </Border>
     </Grid>
     <Border x:Name="PreviewPane" Grid.Column="1" Visibility="Collapsed" AutomationProperties.AutomationId="ItemPreview"
-            BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1,0,0,0">
+            BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
       <DockPanel>
-        <Thumb x:Name="PreviewGrip" Width="6" DockPanel.Dock="Right" Cursor="SizeWE" Focusable="False"
-               DragStarted="PreviewResizeStarted" DragDelta="PreviewResized" DragCompleted="PreviewResizeCompleted"/>
-        <ContentControl x:Name="PreviewBody" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <Thumb x:Name="PreviewGrip" Width="10" DockPanel.Dock="Right" Cursor="SizeWE" Focusable="False"
+               WindowChrome.IsHitTestVisibleInChrome="True" DragStarted="PreviewResizeStarted" DragDelta="PreviewResized" DragCompleted="PreviewResizeCompleted">
+          <Thumb.Template><ControlTemplate TargetType="Thumb">
+            <Border Background="Transparent"><Border Height="36" Width="3" CornerRadius="2" Background="{DynamicResource Muted}"/></Border>
+          </ControlTemplate></Thumb.Template>
+        </Thumb>
+        <ContentControl x:Name="PreviewBody" Foreground="{DynamicResource Ink}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
       </DockPanel>
     </Border>
     </Grid>

@@ -84,12 +84,12 @@ See the [behavior comparison with macOS](PARITY.md) for remaining differences, t
 
 `Maccy.Cli.exe` uses the running user's Maccy instance and starts it in the background if necessary. Output is UTF-8 JSON. An invalid command or missing item returns a nonzero exit code. Item numbers start at one and follow the configured history order, including pins. A stable ID continues to identify an item when its position changes.
 
+Open PowerShell in the folder containing `Maccy.Cli.exe`. To check whether capture is paused or the next copy will be skipped, run this command. It reads the capture status without reading any clips.
+
 ```powershell
-$item = .\Maccy.Cli.exe get 1 | ConvertFrom-Json
-.\Maccy.Cli.exe select $item.id
-.\Maccy.Cli.exe get selected
-.\Maccy.Cli.exe delete $item.id
-.\Maccy.Cli.exe clear
+.\Maccy.Cli.exe capture | ConvertFrom-Json
 ```
 
-`get` returns the ID, title, kind, pin, text, file paths and native clipboard formats encoded as base64. With no argument it reads the picker selection if open, otherwise the first entry. `select` restores the item and follows the automatic paste preference. `clear` keeps pins and `clear --all` includes them. Both honor the system clipboard clearing preference.
+`get` returns the ID, title, kind, pin, text, file paths and native clipboard formats encoded as base64. With no argument it reads the picker selection if open, otherwise the first entry. Keep this output private. `select` restores the item and follows the automatic paste preference.
+
+**Deletion commands take effect immediately without confirmation.** `delete` removes one item by number or ID. `clear` removes all unpinned items and `clear --all` also removes pins. Both clear commands can empty the Windows clipboard if you enabled that preference.

@@ -1,25 +1,50 @@
 # Maccy for Windows
 
-An unofficial Windows port of [Maccy](https://github.com/p0deje/Maccy), the keyboard-driven clipboard manager by Alex Rodionov. This port is based on Maccy 2.8.0 and uses a native Windows interface. Windows releases are maintained in this repository.
+[![Latest release](https://img.shields.io/github/v/release/YovelD/maccy-for-windows?label=release)](https://github.com/YovelD/maccy-for-windows/releases/latest)
+[![Portable downloads](https://img.shields.io/github/downloads/YovelD/maccy-for-windows/total?label=portable%20downloads)](https://github.com/YovelD/maccy-for-windows/releases)
+[![MIT license](https://img.shields.io/github/license/YovelD/maccy-for-windows)](LICENSE)
+[![Windows checks](https://github.com/YovelD/maccy-for-windows/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/YovelD/maccy-for-windows/actions/workflows/windows.yml)
 
-![Maccy for Windows searching clipboard history, pinning a link and switching themes](docs/Demo.gif)
+Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> to find a link, a paragraph or a screenshot you copied earlier. Type to filter your clipboard history, then press <kbd>Enter</kbd> to copy the selected item again.
 
-## Get started
+Maccy for Windows is an independently maintained, **unofficial** Windows port of [Maccy for macOS](https://github.com/p0deje/Maccy).
 
-- **[Install from the Microsoft Store](https://apps.microsoft.com/detail/9n862vr5mks2)** on Windows 11 22H2 or later. The Store handles updates.
-- **[Download the portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip)**, extract it, and run `Maccy.exe`. Requires .NET Framework 4.8.1.
+## Install
+
+| Choose an edition | Requirements | Getting started |
+| --- | --- | --- |
+| [![Get it from Microsoft Store](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9n862vr5mks2) | Windows 11 22H2 or later | Install from the Store and let it handle updates. |
+| **[Download the portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip)** | Windows with [.NET Framework 4.8.1](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481) | Extract the whole ZIP and run `Maccy.exe`. Check for updates in Preferences. |
 
 The two editions keep separate histories and preferences. To keep your existing history when updating, use the same edition.
 
-Copy an item, then press **Ctrl+Shift+C** to search your history.
+![Searching clipboard history, pinning a link and switching themes in Maccy for Windows](docs/Demo.gif)
 
-Use the palette button to switch between **Light**, **Dark**, **Sage** and **Plum**. **System** follows your Windows app colors by default.
+## Work from the keyboard
 
-Press **F2** to preview a copy or extract text from an image, and **Ctrl+F2** to edit a text clip. You can drag pins to reorder them and paste multiple items in sequence. Under **Preferences → Appearance**, adjust thumbnail height or turn off **Show item type icons** for a more compact list.
+| Default shortcut | What you can do |
+| --- | --- |
+| <kbd>Alt</kbd> + <kbd>Enter</kbd> | Paste directly into the app you were using. |
+| <kbd>Alt</kbd> + <kbd>P</kbd> | Pin a frequently used clip. Drag pins to reorder them. |
+| <kbd>F2</kbd> | Preview a clip or copy text recognized in an image by Windows OCR. |
+| <kbd>Ctrl</kbd> + <kbd>F2</kbd> | Edit a text clip before reusing it. |
+| <kbd>Ctrl</kbd> + <kbd>Space</kbd> | Mark items in order. Press Enter, then Ctrl+V once per item to paste them in sequence. |
 
-Clipboard history is encrypted for your Windows account. Shared controls use Maccy’s translations across 43 locales. Some Windows-specific labels fall back to English.
+Use the palette button to choose **System**, **Light**, **Dark**, **Sage** or **Plum**. In **Preferences → Appearance**, adjust thumbnail height or hide item type icons. Shared controls are available in 43 locales. Some Windows-specific labels use English.
 
-The [user guide](docs/GUIDE.md) covers keyboard shortcuts, clipboard filters, preferences and PowerShell commands.
+The [user guide](docs/GUIDE.md) covers all shortcuts, search modes, preferences and PowerShell commands.
+
+## Privacy
+
+Maccy stores your history on this PC and encrypts it for your Windows account. Windows recognizes text in images locally. The portable edition can check GitHub for updates without sending clipboard contents.
+
+Use **Pause capture** or **Ignore next copy** in the tray menu before copying sensitive information. You can also exclude apps and text patterns in **Preferences → Privacy**. See [history and privacy settings](docs/GUIDE.md#history-and-privacy) and the [Store edition privacy policy](Store/Listing/Privacy.txt).
+
+## Help and contributions
+
+[Report a bug](https://github.com/YovelD/maccy-for-windows/issues/new?template=bug_report.yml) or [suggest a feature](https://github.com/YovelD/maccy-for-windows/issues/new?template=feature_request.yml). Issues are public, so use sample data in screenshots. [Report vulnerabilities privately](SECURITY.md).
+
+To propose a code or documentation change, read the [contribution guide](CONTRIBUTING.md).
 
 ## Build from source
 
@@ -29,7 +54,7 @@ After installing the [build prerequisites](docs/BUILDING.md), run this command f
 dotnet build Maccy/Maccy.csproj -c Release
 ```
 
-See how to [run the tests](docs/BUILDING.md#verification), [package the Microsoft Store edition](docs/PUBLISHING.md) or [compare the Windows and macOS versions](docs/PARITY.md).
+See how to [run the tests](docs/BUILDING.md#verification), [build the portable ZIP](docs/BUILDING.md#portable-zip), [package the Microsoft Store edition](docs/PUBLISHING.md) or [compare the Windows and macOS versions](docs/PARITY.md).
 
 ## Credits and license
 

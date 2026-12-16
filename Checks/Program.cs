@@ -79,7 +79,10 @@ internal static class Program
             string current = ObjectName(GetThreadDesktop(GetCurrentThreadId()));
             if (!current.StartsWith("MaccyChecks-", StringComparison.Ordinal) ||
                 (native && ObjectName(GetProcessWindowStation()) != current)) return 2;
-            try { Run(native, args.Contains("--performance")); return 0; }
+        }
+        if (args.Contains("--worker") || (args.Length == 1 && args[0] == "--core"))
+        {
+            try { Run(args); return 0; }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         }
         string name = "MaccyChecks-" + Guid.NewGuid().ToString("N");
@@ -128,17 +131,21 @@ internal static class Program
         Dispatcher.PushFrame(frame);
     }
 
-    private static void Run(bool native, bool performance)
+    private static void Run(string[] args)
     {
         var root = Path.Combine(Path.GetTempPath(), "MaccyChecks-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
-            if (performance) { LargeHistoryChecks.Run(root); return; }
+            if (args.Contains("--performance")) { LargeHistoryChecks.Run(root); return; }
             HistoryChecks(root);
             SearchChecks();
             FormatChecks(root);
-            if (native) ClipboardChecks(Path.Combine(root, "ui"));
+            if (args.Contains("--core")) return;
+
+            Check(LanguageDetection.Detect("Le jardin est plein de fleurs et les oiseaux chantent dans les arbres.")?.StartsWith("fr") == true,
+                "The offline Windows language detector identifies French for OCR recognizer selection");
+            if (args.Contains("--clipboard")) ClipboardChecks(Path.Combine(root, "ui"));
             else
             {
                 PickerChecks(Path.Combine(root, "ui"));
@@ -222,8 +229,6 @@ internal static class Program
         var longValues = new[] { new Entry { Title = longQuery }, new Entry { Title = longQuery + "!" } };
         Check(Search.Filter(longValues, longQuery, SearchMode.Fuzzy).SequenceEqual(longValues.Take(1)),
             "Fuzzy search reproduces the upstream full-string match for patterns longer than a machine word");
-        Check(LanguageDetection.Detect("Le jardin est plein de fleurs et les oiseaux chantent dans les arbres.")?.StartsWith("fr") == true,
-            "The offline Windows language detector identifies French for OCR recognizer selection");
         string previousLanguage = L.Language;
         L.Language = "de";
         Check(L.Languages.Length == 43 && L.T("General") == "Allgemein" && L.T("Copy recognized text") != "Copy recognized text",

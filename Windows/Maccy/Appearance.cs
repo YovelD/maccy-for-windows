@@ -39,13 +39,7 @@ internal static class Appearance
         if (style == TrayIconStyle.Maccy) return null;
         var theme = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "SystemUsesLightTheme", 1) is int value && value == 0 ? "dark" : "light";
-        string asset = style switch {
-            TrayIconStyle.Clipboard => $"clipboard.fill.{theme}_32",
-            TrayIconStyle.Scissors => $"scissors_{theme}_32",
-            TrayIconStyle.Paperclip => theme == "dark" ? "clip.fill.dark_32 1" : "clip.fill.light_32",
-            _ => null
-        };
-        using var stream = typeof(Appearance).Assembly.GetManifestResourceStream($"Tray.{asset}.png");
+        using var stream = typeof(Appearance).Assembly.GetManifestResourceStream($"Tray.{style}.{theme}.png");
         if (stream == null) return null;
         using var bitmap = new Bitmap(stream);
         var handle = bitmap.GetHicon();

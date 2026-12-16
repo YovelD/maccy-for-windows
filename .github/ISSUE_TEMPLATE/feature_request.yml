@@ -1,29 +1,21 @@
 ---
 name: 💪 Feature request
-description: Suggest an idea for this project
+description: Suggest an improvement to Maccy for Windows
 labels: [enhancement]
 body:
   - type: checkboxes
     attributes:
-      label: Before Submitting Your Feature Request
+      label: Before submitting
       options:
-        - label: Check that there isn't already a similar feature request to avoid creating a duplicate.
-          required: false
-        - label: I have seen the [FAQ](https://github.com/p0deje/Maccy?tab=readme-ov-file#faq).
+        - label: I searched existing issues for similar requests.
           required: false
   - type: textarea
     attributes:
       label: Problem
-      description:
-        Please add a clear and concise description of the problem you are
-        seeking to solve with this feature request.
-      placeholder: |
-        Description
+      description: What are you trying to do, and what gets in the way?
   - type: textarea
     attributes:
-      label: Solution
-      description: Please describe what you might want to happen to address this issue. If applicable, add a screenshot, gif, or video to better convey your idea.
-      placeholder: |
-        Short description
+      label: Proposed solution
+      description: How should Maccy work? Use sample data in examples and screenshots to keep your clipboard history private.
     validations:
       required: false

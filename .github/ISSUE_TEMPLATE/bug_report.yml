@@ -1,57 +1,52 @@
 ---
 name: 🐛 Bug Report
-description: Submit a Bug Report
+description: Report a problem with Maccy for Windows
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for taking the time to complete this bug report!
-        This will help to find the cause of the issue faster and requires fewer follow-ups.
+        Reports are public. Use sample text or images and keep your clipboard history private.
   - type: checkboxes
     attributes:
-      label: Before Submitting Your Bug Report
+      label: Before submitting
       options:
-        - label: I have verified that there isn't already an issue reporting the same bug to prevent duplication.
-          required: false
-        - label: I have seen the [FAQ](https://github.com/p0deje/Maccy?tab=readme-ov-file#faq).
+        - label: I searched existing issues for this bug.
           required: false
   - type: input
     attributes:
-      label: Maccy Version (see 'About' window)
-      placeholder: e.g. 0.29.0
+      label: Maccy for Windows version
+      placeholder: e.g. 2.8.4
+    validations:
+      required: false
+  - type: dropdown
+    attributes:
+      label: Edition
+      options:
+        - Microsoft Store
+        - Portable ZIP
+        - Built from source
     validations:
       required: false
   - type: input
     attributes:
-      label: macOS Version
-      placeholder: e.g. 13.5.2
+      label: Windows version
+      placeholder: e.g. Windows 11 24H2
     validations:
       required: false
   - type: textarea
     attributes:
-      label: Maccy Settings
-      description: Provide the output from running 'defaults read org.p0deje.Maccy' in Terminal.app.
-      render: Shell
+      label: What happened?
+      description: Describe what you expected and what happened instead.
     validations:
       required: false
   - type: textarea
     attributes:
-      label: Description
-      description: Please provide a clear and concise description of the bug.
-      placeholder: Short description
-    validations:
-      required: false
-  - type: textarea
-    attributes:
-      label: Steps to Reproduce
-      description: |
-        Provide the steps to consistently reproduce the issue. If possible, record a screen video
-        demonstrating the problem using QuickTime.app.
+      label: Steps to reproduce
+      description: Mention any relevant preferences and the apps you copied from or pasted into.
       placeholder: |
-        1. Navigate to …
-        2. Click on …
-        3. Scroll down to …
-        4. Observe …
+        1. Copy "Example" from Notepad.
+        2. Press Ctrl+Shift+C.
+        3. …
     validations:
       required: false

@@ -23,4 +23,4 @@ See the [Windows guide](Windows/README.md) for keyboard shortcuts, clipboard fil
 
 ## Credits and license
 
-Maccy and this port are distributed under the [MIT license](LICENSE). The original macOS project, artwork and Swift sources are credited to [Maccy and its contributors](https://github.com/p0deje/Maccy).
+Maccy and this port are distributed under the [MIT license](LICENSE). The Windows port uses [artwork](Windows/Assets) and [translations](Windows/Translations) from [Maccy 2.8.0](https://github.com/p0deje/Maccy/tree/2.8.0) by Alex Rodionov and the Maccy contributors. The original Swift sources are available in the [macOS repository](https://github.com/p0deje/Maccy).

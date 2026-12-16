@@ -1,5 +1,6 @@
-xcuserdata/
-Maccy.xcodeproj/project.xcworkspace/xcshareddata
+bin/
+obj/
+.vs/
+*.user
 .idea
 .DS_Store
-Maccy/.DS_Store

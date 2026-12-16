@@ -60,7 +60,7 @@ try {
     $manifest.Save((Join-Path $layout 'AppxManifest.xml'))
 
     Add-Type -AssemblyName System.Drawing
-    $art = Join-Path (Split-Path $windowsRoot) 'Maccy/Assets.xcassets/AppIcon.appiconset/AppIcon (Big Sur)-1024w.png'
+    $art = Join-Path $windowsRoot 'Assets/AppIcon.png'
     $image = [Drawing.Image]::FromFile($art)
     try {
         foreach ($asset in @{ StoreLogo = 50; Square44x44Logo = 44; Square150x150Logo = 150 }.GetEnumerator()) {

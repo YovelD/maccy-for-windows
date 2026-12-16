@@ -4,7 +4,12 @@ An unofficial Windows port of [Maccy](https://github.com/p0deje/Maccy), the keyb
 
 ## Get started
 
-Download [Maccy-Windows.zip](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip), extract it, and run `Maccy.exe`. The app requires Windows with .NET Framework 4.8.1. Copy an item, then press **Ctrl+Shift+C** to search your history.
+- **[Install from the Microsoft Store](https://apps.microsoft.com/detail/9n862vr5mks2)** on Windows 11 22H2 or later. The Store handles updates.
+- **[Download the portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip)**, extract it, and run `Maccy.exe`. Requires .NET Framework 4.8.1.
+
+The two editions keep separate histories and preferences. To keep your existing history when updating, use the same edition.
+
+Copy an item, then press **Ctrl+Shift+C** to search your history.
 
 Press **F2** to preview a copy or extract text from an image, and **Ctrl+F2** to edit a text clip. You can drag pins to reorder them and paste multiple items in sequence. Under **Preferences → Appearance**, adjust thumbnail height or turn off **Show item type icons** for a more compact list.
 

@@ -6,7 +6,7 @@ This is an unofficial native Windows port of [Maccy 2.8.0](https://github.com/p0
 
 ## Run and build
 
-The executable requires Windows with [.NET Framework 4.8.1](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481). Extract the portable archive and run the executable from the extracted folder.
+Install [Maccy for Windows (Unofficial) from the Microsoft Store](https://apps.microsoft.com/detail/9n862vr5mks2) or download the [portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip). Each edition keeps its own history and preferences. The portable executable requires Windows with [.NET Framework 4.8.1](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481). Extract the archive and run the executable from the extracted folder.
 
 To build the Microsoft Store edition, see [Package and publish the MSIX](Store/PUBLISHING.md). It targets Windows 11 22H2 or later, keeps its history in the package’s local app data, and uses Microsoft Store for updates and Windows Settings for startup.
 

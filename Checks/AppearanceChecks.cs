@@ -53,15 +53,18 @@ internal static class AppearanceChecks
             var container = picker.Results.ItemContainerGenerator.ContainerFromItem(row);
             return Find<TextBlock>(container, element => element.Name == "ItemSymbol");
         }
-        double RenderedHeight()
+        Image RenderedThumbnail()
         {
-            controller.Open();
-            picker.UpdateLayout();
             var item = picker.Results.Items.Cast<Row>().Single(r => r.Entry.Id == original.Id);
             picker.Results.ScrollIntoView(item);
             picker.UpdateLayout();
             var container = picker.Results.ItemContainerGenerator.ContainerFromItem(item);
-            var rendered = Find<Image>(container, element => element.Name == "HistoryImage");
+            return Find<Image>(container, element => element.Name == "HistoryImage");
+        }
+        double RenderedHeight()
+        {
+            controller.Open();
+            var rendered = RenderedThumbnail();
             Console.WriteLine($"Thumbnail setting {history.Options.ThumbnailHeight}, WPF maximum {rendered.MaxHeight}, rendered {rendered.ActualHeight:N2}");
             return rendered.ActualHeight;
         }
@@ -95,6 +98,9 @@ internal static class AppearanceChecks
         picker.ClearButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(picker.Query.Text == "" && picker.Query.IsKeyboardFocused && picker.ClearButton.Visibility == Visibility.Collapsed,
             "Clearing the search restores keyboard input");
+        var restoredImage = RenderedThumbnail();
+        Check(restoredImage.IsVisible && restoredImage.Source is BitmapSource && Math.Abs(restoredImage.ActualHeight - 40) <= 1,
+            "Clearing a text-only search restores the thumbnail without reopening history");
         dialog(w => {
             Check(w.Theme.SelectedIndex == (int)PickerTheme.Plum && Equals(w.Theme.SelectedItem, "Prune"),
                 "The French preferences show the current theme");
@@ -154,11 +160,15 @@ internal static class AppearanceChecks
             Save(w);
         });
         Check(Math.Abs(RenderedHeight() - 200) <= 1, "The indexed thumbnail immediately reserves the requested 200 units");
-        var thumbnail = Find<Image>(picker.Results, image => image.Name == "HistoryImage" && image.DataContext is Row r && r.Entry.Id == original.Id);
+        var thumbnail = RenderedThumbnail();
         deadline = DateTime.UtcNow.AddSeconds(5);
         while ((thumbnail.Source as BitmapSource)?.PixelHeight != 300 && DateTime.UtcNow < deadline) Program.Pump(20);
         Check(thumbnail.Source is BitmapSource { PixelHeight: 300, IsFrozen: true } && Math.Abs(thumbnail.ActualHeight - 200) <= 1,
             "The original sharpens the visible thumbnail in place after scrolling stops");
+        picker.Query.Text = original.Title;
+        Check(RenderedThumbnail().Source is BitmapSource { PixelHeight: 300 },
+            "An image search result immediately shows the cached high-resolution thumbnail");
+        picker.Query.Clear();
         Check(SymbolFor(row => row.HasThumbnail).IsVisible && !new History(directory).Options.HideTypeIcons,
             "Re-enabling type icons restores the rendered icon and saves the choice");
         picker.Query.SelectedText = "#38";

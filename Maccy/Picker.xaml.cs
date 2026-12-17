@@ -250,11 +250,25 @@ public partial class Picker : Window
         }
     }
 
+    private void InitializeThumbnail(object sender, EventArgs args)
+    {
+        var image = (Image)sender;
+        image.DataContextChanged += ThumbnailChanged;
+        image.IsVisibleChanged += ThumbnailChanged;
+        // WPF can assign the row and make it visible before the template's event handlers are attached.
+        UpdateThumbnail(image);
+    }
+
     private void ThumbnailChanged(object sender, DependencyPropertyChangedEventArgs args)
     {
         var image = (Image)sender;
         pendingThumbnails.Remove(image);
         if (args.Property == IsVisibleProperty && !image.IsVisible) return;
+        UpdateThumbnail(image);
+    }
+
+    private void UpdateThumbnail(Image image)
+    {
         if (image.DataContext is not Row row || !row.HasThumbnail)
         {
             image.Source = null;

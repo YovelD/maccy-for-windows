@@ -2,6 +2,10 @@
 
 Both Windows editions use Maccy 2.8.0 as their upstream baseline. Several upstream release highlights concern previews, pin shortcuts, drag-and-drop and accessibility. [Official release notes](https://github.com/p0deje/Maccy/releases/tag/2.8.0)
 
+## Windows v2.9.1
+
+Image thumbnails now appear when you first open history, search for an image or clear a search. You no longer need to reopen the history window to see a missing thumbnail.
+
 ## Windows v2.9.0
 
 Press **Ctrl+K** for Smart Paste, drag screenshots into other apps, or keep the history window above your work to paste several items into the same field. Drag the title bar to reposition the window. Preferences now lets you edit, unpin or delete pins, turn text pins into templates, and prioritize pins for specific apps.

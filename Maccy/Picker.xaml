@@ -259,7 +259,7 @@
                 </Border>
                 <Grid x:Name="RowContent" ClipToBounds="True">
                   <local:RowTitleBlock TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                  <Image x:Name="HistoryImage" DataContextChanged="ThumbnailChanged" IsVisibleChanged="ThumbnailChanged"
+                  <Image x:Name="HistoryImage" Initialized="InitializeThumbnail"
                          MaxWidth="340" Stretch="Uniform" HorizontalAlignment="Left" UseLayoutRounding="False"/>
                 </Grid>
               </DockPanel>

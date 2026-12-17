@@ -2,6 +2,12 @@
 
 Both Windows editions use Maccy 2.8.0 as their upstream baseline. Several upstream release highlights concern previews, pin shortcuts, drag-and-drop and accessibility. [Official release notes](https://github.com/p0deje/Maccy/releases/tag/2.8.0)
 
+## Windows v2.9.0
+
+Press **Ctrl+K** for Smart Paste, drag screenshots into other apps, or keep the history window above your work to paste several items into the same field. Drag the title bar to reposition the window. Preferences now lets you edit, unpin or delete pins, turn text pins into templates, and prioritize pins for specific apps.
+
+Presentation mode blurs history and displays a reminder while active. Optional expiration removes unpinned items after a chosen number of hours, days, weeks or months. Both options start turned off. The Windows interface and preferences include 43 languages.
+
 ## Windows v2.8.4
 
 The palette button changes the history window, menus and preview without clearing the search. System follows the Windows app mode. Light, Dark, Sage and Plum are also available under **Preferences → Appearance**. Windows high contrast takes priority.
@@ -46,7 +52,7 @@ The regression suites exercise encrypted persistence, actual WPF controls, keybo
 
 Other platform differences include Apple Shortcuts versus the Windows CLI, configurable polling versus Windows clipboard-change notifications, and the menu-bar label versus a notification-area tooltip. The Windows notification-area popup position uses the monitor work area rather than the precise icon bounds. Store updates run through Microsoft Store, while the portable edition uses GitHub releases. [Mac automation](https://github.com/p0deje/Maccy/tree/2.8.0/Maccy/Intents) · [Mac placement](https://github.com/p0deje/Maccy/blob/2.8.0/Maccy/PopupPosition.swift) · [Windows placement](../Maccy/Picker.xaml.cs) · [Windows CLI](../Cli/Program.cs)
 
-## Submitted package versus portable preview
+## Earlier Store package and portable preview (2.8.1)
 
 The submitted MSIX predates the new controls for image height, preview width, search highlighting, whitespace marks, source icons, hex swatches, search-field visibility, title, footer and tray appearance. The portable preview adds those controls. Both editions already had image recognition, pin editing and paste stacks. [Windows preference guide](GUIDE.md#where-to-find-the-maccy-280-preferences)
 

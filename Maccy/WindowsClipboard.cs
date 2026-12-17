@@ -5,11 +5,47 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 
 namespace Maccy.Windows;
 
 internal sealed class ClipboardBusyException : IOException { }
 internal sealed class ClipboardChangedException : IOException { }
+
+// Keep native writes and keyboard input behind the same boundary so the picker can
+// exercise its focus and selection logic without touching the interactive desktop.
+internal class ClipboardOutput
+{
+    internal virtual IntPtr ForegroundWindow() => Desktop.GetForegroundWindow();
+    internal IntPtr ForegroundDestination() => Desktop.Destination(ForegroundWindow());
+    internal virtual bool IsCurrent(uint sequence) => WindowsClipboard.IsCurrent(sequence);
+    internal virtual bool SendPaste(bool controlHeld) => Desktop.SendPaste(controlHeld);
+
+    internal virtual uint Restore(IntPtr owner, Clip clip, bool plain, uint? expectedSequence = null) =>
+        WindowsClipboard.Restore(owner, clip, plain, expectedSequence);
+
+    internal async Task<bool> Paste(IntPtr target, uint sequence, bool allowHeldControl = false, IntPtr previousFocus = default)
+    {
+        if (target == IntPtr.Zero) return false;
+        // Let the destination reclaim its caret after a keyboard selection. A passive
+        // click on pinned history leaves the destination active throughout.
+        await Task.Delay(previousFocus == IntPtr.Zero ? 20 : 120);
+        for (int attempt = 0; attempt < 25 && ForegroundWindow() == IntPtr.Zero; attempt++)
+            await Task.Delay(20);
+        // Never send Ctrl+V to a different window or while the user's modifiers are down.
+        int[] modifiers = { 0x10, 0x11, 0x12, 0x5B, 0x5C };
+        for (int attempt = 0; attempt < 60; attempt++)
+        {
+            if (ForegroundWindow() != target || !IsCurrent(sequence)) return false;
+            bool focusReady = previousFocus == IntPtr.Zero || !Desktop.IsWindow(previousFocus) ||
+                Desktop.FocusedControl(target) == previousFocus;
+            if (focusReady && !modifiers.Any(key => !(allowHeldControl && key == 0x11) && Desktop.Held(key)))
+                return SendPaste(allowHeldControl && Desktop.Held(0x11));
+            await Task.Delay(20);
+        }
+        return false;
+    }
+}
 
 internal static class WindowsClipboard
 {
@@ -65,10 +101,11 @@ internal static class WindowsClipboard
         return id;
     }
 
-    private static string SourceApp(out string path)
+    internal static string WindowApp(IntPtr window, out string path)
     {
         path = null;
-        GetWindowThreadProcessId(GetClipboardOwner(), out int pid);
+        if (window == IntPtr.Zero) return "";
+        GetWindowThreadProcessId(window, out int pid);
         if (pid == 0) return "";
         try {
             using var process = Process.GetProcessById(pid);
@@ -80,7 +117,7 @@ internal static class WindowsClipboard
         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is Win32Exception) { return ""; }
     }
 
-    internal static bool IsIgnoredApp(string source, string ignoredApps) =>
+    internal static bool MatchesApp(string source, string ignoredApps) =>
         (ignoredApps ?? "").Split(new[] { ',', ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(name => name.Trim()).Any(name => !string.IsNullOrEmpty(source) && (name.Equals(source, StringComparison.OrdinalIgnoreCase)
                 || name.Equals(source + ".exe", StringComparison.OrdinalIgnoreCase)));
@@ -153,8 +190,8 @@ internal static class WindowsClipboard
         if (!OpenClipboard(owner)) throw new ClipboardBusyException();
         try
         {
-            source = SourceApp(out sourcePath);
-            if (Excluded() || IsIgnoredApp(source, options.IgnoredApps) == !options.Allowlist) return null;
+            source = WindowApp(GetClipboardOwner(), out sourcePath);
+            if (Excluded() || MatchesApp(source, options.IgnoredApps) == !options.Allowlist) return null;
             if (CaptureRules.FormatNames(options.IgnoredFormats).Any(name => IsClipboardFormatAvailable(
                 uint.TryParse(name, out var number) ? number : Register(name)))) return null;
             var clip = new Clip();

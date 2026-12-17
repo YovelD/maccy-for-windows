@@ -1,14 +1,12 @@
 using System;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Maccy.Windows;
 
 internal static class Desktop
 {
-    internal const int HotkeyMessage = 0x0312, ClipboardMessage = 0x031D;
+    internal const int HotkeyMessage = 0x0312, ClipboardMessage = 0x031D, MouseActivate = 0x0021, Activate = 0x0006;
     [DllImport("user32", SetLastError = true)] internal static extern bool AddClipboardFormatListener(IntPtr window);
     [DllImport("user32")] internal static extern bool RemoveClipboardFormatListener(IntPtr window);
     [DllImport("user32")] internal static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
@@ -60,9 +58,11 @@ internal static class Desktop
         return GetGUIThreadInfo(GetWindowThreadProcessId(window, IntPtr.Zero), ref info) ? info.Focus : IntPtr.Zero;
     }
 
-    internal static IntPtr ForegroundDestination()
+    internal static IntPtr ForegroundDestination() => Destination(GetForegroundWindow());
+
+    internal static IntPtr Destination(IntPtr window)
     {
-        var window = GetForegroundWindow();
+        if (window == IntPtr.Zero || !IsWindow(window)) return IntPtr.Zero;
         var name = new StringBuilder(128);
         GetClassName(window, name, name.Capacity);
         // A click in the notification area can make the taskbar the foreground window.
@@ -73,29 +73,10 @@ internal static class Desktop
         };
     }
 
-    internal static async Task<bool> Paste(IntPtr target, uint expectedSequence, bool allowHeldControl = false,
-        IntPtr previousFocus = default)
+    internal static bool SendPaste(bool controlHeld)
     {
-        if (target == IntPtr.Zero) return false;
-        // Hiding the picker can briefly leave Windows with no foreground window. Return
-        // to the dispatcher so the destination can reclaim its caret before Ctrl+V.
-        await Task.Delay(previousFocus == IntPtr.Zero ? 20 : 120);
-        for (int attempt = 0; attempt < 25 && GetForegroundWindow() == IntPtr.Zero; attempt++)
-            await Task.Delay(20);
-        // Alt+Enter must finish before sending Ctrl+V. Never paste into a subsequently focused window.
-        int[] modifiers = { 0x10, 0x11, 0x12, 0x5B, 0x5C };
-        for (int attempt = 0; attempt < 60; attempt++)
-        {
-            if (GetForegroundWindow() != target || !WindowsClipboard.IsCurrent(expectedSequence)) return false;
-            bool focusReady = previousFocus == IntPtr.Zero || !IsWindow(previousFocus) || FocusedControl(target) == previousFocus;
-            if (focusReady && !modifiers.Any(key => !(allowHeldControl && key == 0x11) && Held(key)))
-            {
-                var keys = allowHeldControl && Held(0x11) ? new[] { Key(0x56, false), Key(0x56, true) }
-                    : new[] { Key(0x11, false), Key(0x56, false), Key(0x56, true), Key(0x11, true) };
-                return SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(Input))) == keys.Length;
-            }
-            await Task.Delay(20);
-        }
-        return false;
+        var keys = controlHeld ? new[] { Key(0x56, false), Key(0x56, true) }
+            : new[] { Key(0x11, false), Key(0x56, false), Key(0x56, true), Key(0x11, true) };
+        return SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(Input))) == keys.Length;
     }
 }

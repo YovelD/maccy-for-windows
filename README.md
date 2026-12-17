@@ -28,9 +28,14 @@ The two editions keep separate histories and preferences. To keep your existing 
 | <kbd>Alt</kbd> + <kbd>P</kbd> | Pin a frequently used clip. Drag pins to reorder them. |
 | <kbd>F2</kbd> | Preview a clip or copy text recognized in an image by Windows OCR. |
 | <kbd>Ctrl</kbd> + <kbd>F2</kbd> | Edit a text clip before reusing it. |
+| <kbd>Ctrl</kbd> + <kbd>K</kbd> | Open Smart Paste to clean a link, reformat text, create or read a QR code, or convert an image. |
 | <kbd>Ctrl</kbd> + <kbd>Space</kbd> | Mark items in order. Press Enter, then Ctrl+V once per item to paste them in sequence. |
 
-Use the palette button to choose **System**, **Light**, **Dark**, **Sage** or **Plum**. In **Preferences → Appearance**, adjust thumbnail height or hide item type icons. Shared controls are available in 43 locales. Some Windows-specific labels use English.
+Drag an image from the history list to a folder or an attachment area to drop a PNG. Go to **Preferences → Pins** or press **Ctrl+F2** on a pin to prioritize it in specific applications or turn it into a [template](docs/GUIDE.md#templates-and-contextual-pins). In **Pins**, choose **Unpin** to return an item to regular history or **Delete item** to remove it from history after confirmation.
+
+Drag the top bar to move Maccy. Click the pushpin beside the palette to keep the window on top while copying or pasting several items. Click it again to return to automatic dismissal.
+
+Use the palette button to choose **System**, **Light**, **Dark**, **Sage** or **Plum**. In **Preferences → Appearance**, adjust thumbnail height or hide item type icons. The Windows interface and preferences are available in 43 locales.
 
 The [user guide](docs/GUIDE.md) covers all shortcuts, search modes, preferences and PowerShell commands.
 
@@ -39,6 +44,8 @@ The [user guide](docs/GUIDE.md) covers all shortcuts, search modes, preferences 
 Maccy stores your history on this PC and encrypts it for your Windows account. Windows recognizes text in images locally. The portable edition can check GitHub for updates without sending clipboard contents.
 
 Use **Pause capture** or **Ignore next copy** in the tray menu before copying sensitive information. You can also exclude apps and text patterns in **Preferences → Privacy**. See [history and privacy settings](docs/GUIDE.md#history-and-privacy) and the [Store edition privacy policy](Store/Listing/Privacy.txt).
+
+For screen sharing, enable **Presentation mode** in the history menu. A notice above the list tells you when text and images are blurred. You can also choose an expiration period in hours, days, weeks or months in **Preferences → Privacy**. Both settings are off by default.
 
 ## Help and contributions
 

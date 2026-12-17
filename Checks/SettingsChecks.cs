@@ -31,6 +31,78 @@ internal static class SettingsChecks
             if (failure != null) throw failure;
         }
         void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var handle = app.Windows.OfType<Picker>().Single().Handle;
+        bool IsFree(char key)
+        {
+            if (!Desktop.RegisterHotKey(handle, 42, 6, key)) return false;
+            Desktop.UnregisterHotKey(handle, 42);
+            return true;
+        }
+        void SetOpening(string text, bool reset = false)
+        {
+            Dialog(w => {
+                w.Categories.SelectedItem = w.ShortcutsTab;
+                if (reset) Click(w.ResetOpening);
+                else w.Opening.Text = text;
+                Click(w.SaveButton);
+                Require(!w.IsVisible && new History(directory).Options.Opening.ToString() == text,
+                    "Save and reload opening shortcut " + text + " " + w.Error.Text);
+            });
+        }
+        // Global registrations are shared with an already running Maccy, even on a test desktop.
+        var available = "CXQYJGW".Where(IsFree).Take(2).ToArray();
+        if (available.Length != 2) throw new InvalidOperationException("Two free global shortcuts are required.");
+        var first = "Ctrl+Shift+" + available[0];
+        var second = "Ctrl+Shift+" + available[1];
+        bool defaultAvailable = available[0] == 'C';
+        if (!defaultAvailable)
+        {
+            Dialog(w => {
+                Click(w.ResetOpening);
+                Require(w.Opening.Text == "Ctrl+Shift+C", "Restore shows Ctrl+Shift+C even if Windows has reserved it");
+                Click(w.SaveButton);
+                Require(w.IsVisible && w.Error.Text == L.T("That shortcut is already in use.") &&
+                    history.Options.Opening.ToString() != w.Opening.Text, "An occupied global shortcut preserves the previous binding");
+            });
+        }
+        SetOpening(first, defaultAvailable);
+        Dialog(w => {
+            w.Categories.SelectedItem = w.ShortcutsTab;
+            w.Activate();
+            Program.Pump(60);
+            Require(w.Opening.Focus() && w.Opening.IsKeyboardFocused, "Shortcut field receives keyboard focus after the dialog opens");
+            w.Opening.Text = second;
+            Program.PostMessage(handle, Desktop.HotkeyMessage, (IntPtr)2, IntPtr.Zero);
+            Program.Pump(80);
+            Require(w.Opening.Text == first, "The active global shortcut can be recorded again before saving");
+        });
+        SetOpening(second);
+        Require(IsFree(available[0]) && !IsFree(available[1]), $"Windows released {first} and registered {second}");
+        SetOpening(first);
+        Require(!IsFree(available[0]) && IsFree(available[1]), $"Windows released {second} and registered {first} again");
+        SetOpening(second);
+        SetOpening(first, defaultAvailable);
+        Dialog(w => {
+            w.Categories.SelectedItem = w.ShortcutsTab;
+            var smart = (TextBox)w.FindName("SmartPasteGesture");
+            Require(smart.Text == "Ctrl+K" && w.ShortcutFields.Children.Count == PickerShortcuts.Defaults.Count,
+                "The shortcuts tab lists all configurable picker commands");
+            smart.Text = w.Opening.Text;
+            Click(w.SaveButton);
+            Require(w.IsVisible && w.Error.Text.Length > 0, "Duplicate global and picker shortcuts are rejected");
+            smart.Text = "Ctrl+F10";
+            Click(w.SaveButton);
+            Require(!w.IsVisible && history.Options.Gesture(PickerCommand.SmartPaste).ToString() == "Ctrl+F10",
+                "A custom Smart Paste shortcut persists");
+        });
+        Dialog(w => {
+            Click(w.ResetShortcuts);
+            Require(w.Opening.Text == "Ctrl+Shift+C", "Reset all shortcuts restores the default opening shortcut");
+            if (!defaultAvailable) w.Opening.Text = first;
+            Click(w.SaveButton);
+            Require(!w.IsVisible && history.Options.Gesture(PickerCommand.SmartPaste).ToString() == "Ctrl+K",
+                "The reset button restores picker shortcuts");
+        });
         Dialog(w => {
             w.Lang.SelectedIndex = 2;
             w.Pinning.Text = "Ctrl+F7";
@@ -56,7 +128,7 @@ internal static class SettingsChecks
             w.Position.SelectedIndex = 1;
             w.Monitor.SelectedIndex = 1;
             Click(w.SaveButton);
-            Require(!w.IsVisible, "All five settings tabs save together");
+            Require(!w.IsVisible, "All settings tabs save together");
         });
         var options = new History(directory).Options;
         Require(options.NotifyOnCapture && options.NotifyOnSelection && options.PlayFeedbackSound && options.Language == "fr" && options.Opening.ToString() == "Ctrl+Alt+F9" && options.Previewing.ToString() == "F6" &&

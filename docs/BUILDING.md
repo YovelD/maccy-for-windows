@@ -30,6 +30,12 @@ The files are `bin/Portable/Maccy-Windows.zip` and `bin/Portable/Maccy-Windows.z
 3. In [GitHub Releases](https://github.com/YovelD/maccy-for-windows/releases), draft a release for that commit with a matching numeric tag such as `v2.8.4`. Attach the ZIP as `Maccy-Windows.zip` and include the checksum in the notes. The portable updater looks for that exact filename on stable releases.
 4. Review the draft, publish it manually and check the [latest download](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip). Microsoft Store submissions are handled separately in Partner Center.
 
+## Translating the Windows interface
+
+The Windows app embeds one UTF-8 `Windows.strings` file per language. Use [the English catalog](../Translations/en.lproj/Windows.strings) as the key list. Add each new label to all 43 catalogs in [Translations](../Translations), using the exact English source as the key. Preserve template tokens such as `{date}`, format fields such as `{0:N1}` and file filter patterns. The other tables in these folders are reference translations from the upstream macOS project.
+
+The core checks compare the keys and placeholders in every language. The desktop checks also load the preferences, pin editor and Smart Paste controls in each language.
+
 ## Verification
 
 The checks exercise the upstream history and search cases, encrypted persistence, native clipboard-format conversion, and the WPF picker on a hidden test desktop.

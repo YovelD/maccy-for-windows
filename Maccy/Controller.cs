@@ -23,6 +23,8 @@ internal sealed class Controller : IDisposable
     private readonly Picker picker;
     private readonly StartupRegistration startup;
     private readonly ReleaseChecker releases;
+    private readonly ClipboardOutput output;
+    private readonly Action<string> notify;
     private readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromDays(1) };
     private bool checkingUpdates;
     private readonly HwndSource source;
@@ -31,6 +33,8 @@ internal sealed class Controller : IDisposable
     private readonly Icon icon;
     private Icon alternateIcon;
     private readonly DispatcherTimer captureTimer = new();
+    private readonly DispatcherTimer maintenance = new() { Interval = TimeSpan.FromSeconds(30) };
+    internal TransferFiles Transfers => History.Transfers;
     private uint seenSequence;
     private bool skipNext, listening, choosing, disposed;
     private int captureAttempts, hotkeyId;
@@ -41,27 +45,41 @@ internal sealed class Controller : IDisposable
     private bool indexing;
     private PasteShortcut stackShortcut;
     private Queue<Guid> stack;
+    private Dictionary<Guid, Clip> stackTemplates;
     private bool stackPlain;
     private uint stackSequence;
     private readonly SemaphoreSlim pasteTurn = new(1, 1);
 
-    internal Controller(Application application, History history, StartupRegistration startup = null, ReleaseChecker releases = null)
+    internal Controller(Application application, History history, StartupRegistration startup = null, ReleaseChecker releases = null,
+        ClipboardOutput output = null, Action<string> notify = null)
     {
         this.application = application;
         History = history;
         this.startup = startup ?? new StartupRegistration();
         this.releases = releases ?? new ReleaseChecker();
+        this.output = output ?? new ClipboardOutput();
         L.Language = history.Options.Language;
         picker = new Picker(this);
         source = HwndSource.FromHwnd(picker.Handle);
         source.AddHook(Receive);
+        picker.MouseEnter += (_, _) =>
+        {
+            // On cross-process clicks the previous window can already be
+            // deactivating when WM_MOUSEACTIVATE arrives.
+            if (picker.KeepOpen && !picker.IsActive && !choosing && dialog == null && !picker.Confirming)
+                RememberForeground();
+        };
         seenSequence = WindowsClipboard.GetClipboardSequenceNumber();
         listening = Desktop.AddClipboardFormatListener(source.Handle);
         if (!listening) throw new Win32Exception();
         captureTimer.Interval = TimeSpan.FromMilliseconds(35);
         captureTimer.Tick += (_, _) => Capture();
+        Transfers.Clean();
+        maintenance.Tick += (_, _) => { Transfers.Clean(); ExpireHistory(); };
+        maintenance.Start();
         icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
         tray = new Forms.NotifyIcon { Icon = icon, Text = "Maccy", ContextMenuStrip = trayMenu, Visible = true };
+        this.notify = notify ?? (text => tray.ShowBalloonTip(3500, "Maccy", text, Forms.ToolTipIcon.Info));
         UpdateTrayAppearance();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemAppearanceChanged;
         tray.MouseClick += (_, e) => {
@@ -112,7 +130,8 @@ internal sealed class Controller : IDisposable
     {
         if (message == Desktop.HotkeyMessage && hotkeyId != 0 && wParam.ToInt32() == hotkeyId)
         {
-            application.Dispatcher.BeginInvoke(new Action(() => { if (picker.IsVisible) Dismiss(); else Open(); }));
+            if (dialog is not PreferencesWindow settings || !settings.RecordActiveHotkey(History.Options.Opening))
+                application.Dispatcher.BeginInvoke(new Action(() => { if (picker.IsVisible) Dismiss(); else Open(); }));
             handled = true;
         }
         else if (message == Desktop.ClipboardMessage)
@@ -126,6 +145,28 @@ internal sealed class Controller : IDisposable
         {
             Dismiss();
             handled = true;
+        }
+        else if (message == Desktop.MouseActivate || message == Desktop.Activate)
+        {
+            if (picker.IsVisible && picker.KeepOpen && dialog == null && !picker.Confirming)
+            {
+                if (message == Desktop.MouseActivate)
+                {
+                    var foreground = output.ForegroundWindow();
+                    if (!choosing && foreground != IntPtr.Zero) RememberDestination(Desktop.Destination(foreground));
+                    const int clientLeftClick = (0x0201 << 16) | 1; // WM_LBUTTONDOWN, HTCLIENT
+                    // If the editor has already lost activation, MA_NOACTIVATE can
+                    // leave both windows inactive. Accept the click normally instead.
+                    if (foreground != IntPtr.Zero && foreground == target &&
+                        lParam.ToInt64() == clientLeftClick && picker.IsSelectionAt(Forms.Cursor.Position))
+                    {
+                        handled = true;
+                        return (IntPtr)3; // MA_NOACTIVATE
+                    }
+                }
+                else if (!choosing && (wParam.ToInt64() & 0xffff) != 0 && lParam != IntPtr.Zero && lParam != target)
+                    RememberDestination(Desktop.Destination(lParam));
+            }
         }
         return IntPtr.Zero;
     }
@@ -190,14 +231,14 @@ internal sealed class Controller : IDisposable
         finally { indexing = false; }
     }
 
-    private void Feedback(bool capture)
+    private void Feedback(bool capture, string message = null)
     {
         if (capture ? History.Options.NotifyOnCapture : History.Options.NotifyOnSelection)
-            Notice(capture ? "Added to clipboard history" : "Copied from history");
+            Notice(message ?? (capture ? "Added to clipboard history" : "Copied from history"));
         if (History.Options.PlayFeedbackSound) System.Media.SystemSounds.Asterisk.Play();
     }
 
-    private void Notice(string message) => tray.ShowBalloonTip(3500, "Maccy", L.T(message), Forms.ToolTipIcon.Info);
+    internal void Notice(string message) => notify(L.T(message));
     private void SystemAppearanceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs args) =>
         application.Dispatcher.BeginInvoke(new Action(() => {
             if (disposed) return;
@@ -217,13 +258,28 @@ internal sealed class Controller : IDisposable
 
     private void UpdateTrayText()
     {
-        string title = History.Options.RecentInTray ? History.Items.Where(item => item.Pin == null)
+        string title = History.Options.RecentInTray && !History.Options.PresentationMode ? History.Items.Where(item => item.Pin == null)
             .OrderByDescending(item => item.Last).FirstOrDefault()?.Title : null;
         string tip = string.IsNullOrWhiteSpace(title) ? "Maccy" : "Maccy · " + title.Replace('\r', ' ').Replace('\n', ' ');
         tray.Text = tip.Length <= 63 ? tip : tip.Substring(0, char.IsHighSurrogate(tip[62]) ? 62 : 63);
     }
 
     private void Refresh() { UpdateTrayText(); if (picker.IsVisible) picker.Refresh(picker.Selected?.Id); }
+    private void ExpireHistory()
+    {
+        if (!History.Expire()) return;
+        if (stack != null && stack.Except(History.Items.Select(item => item.Id)).Any()) CancelStack();
+        Refresh();
+    }
+
+    internal void TogglePresentation()
+    {
+        var options = History.Options.Copy();
+        options.PresentationMode = !options.PresentationMode;
+        History.Configure(options);
+        Refresh();
+    }
+
     private void BuildTrayMenu()
     {
         foreach (var item in trayMenu.Items.Cast<Forms.ToolStripItem>().ToArray())
@@ -235,6 +291,9 @@ internal sealed class Controller : IDisposable
         var skip = (Forms.ToolStripMenuItem)trayMenu.Items.Add(L.T("Ignore next copy"), null, (_, _) => skipNext = !skipNext);
         skip.Checked = skipNext;
         skip.Enabled = !pause.Checked;
+        var presentation = (Forms.ToolStripMenuItem)trayMenu.Items.Add(L.T("Presentation mode"), null, (_, _) => TogglePresentation());
+        presentation.Checked = History.Options.PresentationMode;
+        presentation.Enabled = dialog == null;
         trayMenu.Items.Add(L.T("Preferences…"), null, (_, _) => Settings());
         trayMenu.Items.Add(L.T("Quit Maccy"), null, (_, _) => application.Shutdown());
     }
@@ -255,67 +314,138 @@ internal sealed class Controller : IDisposable
         skipNext = false;
     }
 
+    private void RememberDestination(IntPtr window)
+    {
+        if (window == source.Handle) return;
+        if (target != window) picker.SetDestination(window);
+        target = window;
+        targetControl = Desktop.FocusedControl(window);
+    }
+
+    private void RememberForeground()
+    {
+        var foreground = output.ForegroundWindow();
+        if (foreground != IntPtr.Zero) RememberDestination(Desktop.Destination(foreground));
+    }
+
     internal void Open()
     {
         if (disposed || choosing) return;
         if (dialog != null) { dialog.Activate(); return; }
+        if (picker.IsVisible && picker.KeepOpen)
+        {
+            picker.Activate();
+            picker.Query.Focus();
+            return;
+        }
         CancelStack();
+        ExpireHistory();
         if (!picker.IsVisible)
         {
-            target = Desktop.ForegroundDestination();
+            target = output.ForegroundDestination();
             targetControl = Desktop.FocusedControl(target);
         }
         picker.Present(target, History.Options.Position == 3 ? Appearance.TrayBounds(tray) : null);
     }
+    private void ReturnFocus(bool selection = false)
+    {
+        if (target == IntPtr.Zero || !Desktop.IsWindow(target)) return;
+        var foreground = output.ForegroundWindow();
+        if (foreground == source.Handle || (foreground == IntPtr.Zero && (picker.IsActive || (selection && picker.KeepOpen))))
+            Desktop.SetForegroundWindow(target);
+    }
+
     internal void Dismiss()
     {
-        if (target != IntPtr.Zero && Desktop.IsWindow(target)) Desktop.SetForegroundWindow(target);
+        ReturnFocus();
         picker.Hide();
     }
 
     internal async void Choose(Entry entry, ModifierKeys modifiers)
         => await ChooseEntries(entry == null ? Array.Empty<Entry>() : new[] { entry }, modifiers);
 
-    internal async Task ChooseEntries(IReadOnlyList<Entry> entries, ModifierKeys modifiers)
+    internal async void SmartPaste()
     {
-        if (entries.Count == 0 || choosing) return;
+        if (picker.Selected is Entry entry) await ChooseEntries(new[] { entry }, ModifierKeys.None, true);
+    }
+
+    // Collect all fields before changing the clipboard, even for later items in a paste stack.
+    private Dictionary<Guid, Clip> ResolveTemplates(IReadOnlyList<Entry> entries)
+    {
+        var templates = entries.Where(item => item.IsTemplate).ToDictionary(item => item.Id, History.Load);
+        var fields = templates.Values.SelectMany(clip => Templates.Fields(clip.PreviewText()))
+            .Distinct().ToDictionary(name => name, _ => "");
+        if (fields.Count > 12) { Notice("Use at most 12 fields at a time."); return null; }
+        if (fields.Count > 0 && !ShowPickerDialog(Templates.Prompt(fields))) return null;
+        var now = DateTime.Now;
+        try { return templates.ToDictionary(pair => pair.Key, pair => Templates.Render(pair.Value, now, fields)); }
+        catch (InvalidOperationException ex) { Notice(ex.Message); return null; }
+    }
+
+    internal async Task ChooseEntries(IReadOnlyList<Entry> entries, ModifierKeys modifiers, bool smart = false)
+    {
+        if (entries.Count == 0 || choosing || dialog != null) return;
+        ExpireHistory();
+        if (entries.Any(item => !History.Items.Contains(item))) return;
         var entry = entries[0];
         choosing = true;
         try
         {
+            if (picker.KeepOpen && !picker.IsActive) RememberForeground();
+            var destination = target;
+            var focus = targetControl;
             bool alt = modifiers.HasFlag(ModifierKeys.Alt), shift = modifiers.HasFlag(ModifierKeys.Shift);
             bool paste = alt ? !History.Options.PasteByDefault : History.Options.PasteByDefault;
             if (alt && shift) paste = true;
             bool plain = (paste || entries.Count > 1) && (History.Options.PlainByDefault ^ shift);
-            var clip = History.Load(entry);
+            var templates = ResolveTemplates(entries);
+            if (templates == null) return;
+            var clip = templates.TryGetValue(entry.Id, out var expanded) ? expanded : History.Load(entry);
+            if (smart)
+            {
+                var window = new SmartPasteWindow(clip, entry.RecognizedText, History.Options, Transfers);
+                if (!ShowPickerDialog(window)) return;
+                paste = window.Paste;
+                plain = false;
+                clip = window.Result;
+            }
+            if (smart || templates.Count != 0)
+            {
+                ExpireHistory();
+                if (entries.Any(item => !History.Items.Any(current => current.StoredId == item.StoredId))) return;
+            }
             uint restored;
             for (int attempt = 0; ; attempt++)
             {
                 if (!picker.IsVisible) return;
-                try { restored = WindowsClipboard.Restore(source.Handle, clip, plain); break; }
+                try { restored = output.Restore(source.Handle, clip, plain); break; }
                 catch (ClipboardBusyException) when (attempt < 9) { await System.Threading.Tasks.Task.Delay(35); }
             }
+            CancelStack();
             seenSequence = restored;
-            var destination = target;
             if (entries.Count > 1)
             {
                 stackShortcut = new PasteShortcut(application.Dispatcher, () => pasteTurn.CurrentCount == 0,
                     (window, replay) => AdvanceStack(window, replay));
                 stack = new Queue<Guid>(entries.Select(item => item.Id));
+                stackTemplates = templates;
                 stackPlain = plain;
                 stackSequence = restored;
             }
-            Dismiss();
+            // After typing in the picker, let WPF finish dispatching the click/key
+            // before returning focus so it cannot reclaim it during mouse-up.
+            if (picker.KeepOpen && picker.IsActive) await Dispatcher.Yield(DispatcherPriority.Input);
+            ReturnFocus(selection: true);
+            picker.FinishSelection();
             if (stack != null)
             {
-                if (paste) await AdvanceStack(destination, true, targetControl);
+                if (paste) await AdvanceStack(destination, true, focus);
                 return;
             }
-            if (paste && !await Desktop.Paste(destination, restored, previousFocus: targetControl))
-                Notice("Item copied. Press Ctrl+V in the destination app to paste.");
+            bool missed = paste && !await output.Paste(destination, restored, previousFocus: focus);
             History.Used(entry);
-            Feedback(false);
-            UpdateTrayText();
+            Feedback(false, missed ? "Item copied. Press Ctrl+V in the destination app to paste." : null);
+            Refresh();
         }
         catch (ClipboardBusyException) { Notice("The clipboard is busy. Select the item again to retry."); }
         catch (ClipboardChangedException) { Notice("Another app changed the clipboard. Select the item again to retry."); }
@@ -333,12 +463,13 @@ internal sealed class Controller : IDisposable
             if (!WindowsClipboard.IsCurrent(stackSequence))
             {
                 CancelStack();
-                if (replay) await Desktop.Paste(destination, WindowsClipboard.GetClipboardSequenceNumber(), true);
+                if (replay) await output.Paste(destination, WindowsClipboard.GetClipboardSequenceNumber(), true);
                 return;
             }
-            if (replay && !await Desktop.Paste(destination, stackSequence, true, previousFocus))
+            if (replay && !await output.Paste(destination, stackSequence, true, previousFocus))
             {
-                if (pending == stack) Notice("The paste could not reach the destination. Focus it and press Ctrl+V to retry.");
+                if (pending == stack && History.Options.NotifyOnSelection)
+                    Notice("The paste could not reach the destination. Focus it and press Ctrl+V to retry.");
                 return;
             }
             // Let the destination read the current item before staging the next one.
@@ -346,15 +477,15 @@ internal sealed class Controller : IDisposable
             if (pending != stack) return;
             var used = pending.Dequeue();
             var entry = History.Items.FirstOrDefault(item => item.Id == used);
-            if (entry != null) { History.Used(entry); Feedback(false); UpdateTrayText(); }
+            if (entry != null) { History.Used(entry); Feedback(false); Refresh(); }
             if (pending.Count == 0) { CancelStack(); return; }
             var next = History.Items.FirstOrDefault(item => item.Id == pending.Peek());
             if (next == null) { CancelStack(); return; }
-            var clip = History.Load(next);
+            var clip = stackTemplates.TryGetValue(next.Id, out var expanded) ? expanded : History.Load(next);
             for (int attempt = 0; ; attempt++)
             {
                 if (stack != pending) return;
-                try { stackSequence = WindowsClipboard.Restore(source.Handle, clip, stackPlain, stackSequence); break; }
+                try { stackSequence = output.Restore(source.Handle, clip, stackPlain, stackSequence); break; }
                 catch (ClipboardBusyException) when (attempt < 19) { await Task.Delay(25); }
             }
             seenSequence = stackSequence;
@@ -369,10 +500,12 @@ internal sealed class Controller : IDisposable
         stackShortcut?.Dispose();
         stackShortcut = null;
         stack = null;
+        stackTemplates = null;
     }
 
     internal async Task<object> Command(string command)
     {
+        ExpireHistory();
         var parts = command.Split(' ');
         if (parts.Length > 2) throw new ArgumentException("Invalid command.");
         string action = parts[0], selector = parts.Length == 2 ? parts[1] : null;
@@ -413,33 +546,46 @@ internal sealed class Controller : IDisposable
                 .Concat(clip.NativeParts ?? Enumerable.Empty<KeyValuePair<string, byte[]>>())
                 .ToDictionary(pair => pair.Key, pair => Convert.ToBase64String(pair.Value)) };
         if (action != "select") throw new ArgumentException("Unknown command.");
-        if (choosing || dialog != null) throw new InvalidOperationException("Maccy is busy.");
+        if (choosing || dialog != null) throw new InvalidOperationException(L.T("Maccy is busy."));
+        if (entry.IsTemplate)
+        {
+            if (Templates.Fields(clip.PreviewText()).Length > 0)
+                throw new InvalidOperationException(L.T("Open Maccy to fill in this template."));
+            clip = Templates.Render(clip, DateTime.Now, null);
+        }
         choosing = true;
         try
         {
             CancelStack();
-            var destination = picker.IsVisible ? target : Desktop.ForegroundDestination();
-            var focus = picker.IsVisible ? targetControl : Desktop.FocusedControl(destination);
-            seenSequence = WindowsClipboard.Restore(source.Handle, clip, History.Options.PasteByDefault && History.Options.PlainByDefault);
-            if (picker.IsVisible) Dismiss();
-            bool pasted = History.Options.PasteByDefault && await Desktop.Paste(destination, seenSequence, previousFocus: focus);
+            var fromPicker = picker.IsVisible && picker.IsActive;
+            var destination = fromPicker ? target : output.ForegroundDestination();
+            var focus = fromPicker ? targetControl : Desktop.FocusedControl(destination);
+            seenSequence = output.Restore(source.Handle, clip, History.Options.PasteByDefault && History.Options.PlainByDefault);
+            if (fromPicker) { ReturnFocus(); picker.FinishSelection(); }
+            bool pasted = History.Options.PasteByDefault && await output.Paste(destination, seenSequence, previousFocus: focus);
             History.Used(entry);
             Feedback(false);
-            UpdateTrayText();
+            Refresh();
             return new { id = entry.Id, pasted };
         }
         finally { choosing = false; }
+    }
+
+    private bool ShowPickerDialog(Window window)
+    {
+        window.Owner = picker;
+        window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        picker.Confirming = true;
+        dialog = window;
+        try { return window.ShowDialog() == true; }
+        finally { dialog = null; picker.Confirming = false; picker.Query.Focus(); }
     }
 
     internal void EditItem()
     {
         var entry = picker.Selected;
         if (entry?.CanEdit != true || dialog != null) return;
-        var editor = new PinEditor(History, entry) { Owner = picker, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        picker.Confirming = true;
-        dialog = editor;
-        try { editor.ShowDialog(); }
-        finally { dialog = null; picker.Confirming = false; }
+        ShowPickerDialog(new PinEditor(History, entry, picker.DestinationApp));
         picker.AfterEditing(entry.Id);
     }
 
@@ -447,7 +593,9 @@ internal sealed class Controller : IDisposable
     {
         var entry = picker.Selected;
         if (entry?.Pin == null) return;
-        History.MovePin(entry.Id, direction);
+        var neighbor = picker.NeighborPin(entry, direction);
+        if (neighbor == null) return;
+        History.MovePinTo(entry.Id, neighbor.Id);
         picker.Refresh(entry.Id);
     }
 
@@ -496,8 +644,13 @@ internal sealed class Controller : IDisposable
     internal void Settings()
     {
         if (dialog != null) { dialog.Activate(); return; }
-        var settings = new PreferencesWindow(History.Options, ApplySettings, startup, releases, History.StorageBytes);
-        ShowDialog(settings);
+        string destination = picker.IsVisible ? picker.DestinationApp : WindowsClipboard.WindowApp(Desktop.ForegroundDestination(), out _);
+        var settings = new PreferencesWindow(History.Options, ApplySettings, startup, releases, History.StorageBytes, History, destination);
+        if (picker.IsVisible && picker.KeepOpen) ShowPickerDialog(settings);
+        else ShowDialog(settings);
+        // Pin edits and removals are committed even if the settings dialog is cancelled.
+        if (stack != null && stack.Except(History.Items.Select(item => item.Id)).Any()) CancelStack();
+        Refresh();
     }
     private string ApplySettings(Preferences options)
     {
@@ -538,7 +691,7 @@ internal sealed class Controller : IDisposable
         if (entry.Formats.ContainsKey(ClipFormat.LocalOnly)) text.Parts.Add(ClipFormat.LocalOnly, new byte[4]);
         for (int attempt = 0; ; attempt++)
         {
-            try { seenSequence = WindowsClipboard.Restore(source.Handle, text, false); break; }
+            try { seenSequence = output.Restore(source.Handle, text, false); break; }
             catch (ClipboardBusyException) when (attempt < 9) { await Task.Delay(35); }
             catch (ClipboardBusyException) { Notice("The clipboard is busy. Select the item again to retry."); return; }
         }
@@ -552,6 +705,7 @@ internal sealed class Controller : IDisposable
         FrameworkElement content = picture != null ? new Image { Source = picture, Stretch = System.Windows.Media.Stretch.Uniform }
             : new TextBox { Text = clip.PreviewText(), IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(12),
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        if (content is Image image) picker.EnableImageDrag(image, entry);
         if (picture != null && !string.IsNullOrEmpty(entry.RecognizedText))
         {
             var tabs = new TabControl();
@@ -570,7 +724,8 @@ internal sealed class Controller : IDisposable
             actions.Children.Add(button);
         }
         if (!string.IsNullOrWhiteSpace(entry.RecognizedText)) ButtonAction("Copy recognized text", () => CopyRecognizedText(entry));
-        if (entry.CanEdit) ButtonAction("Edit item", EditItem);
+        ButtonAction("Smart Paste…", SmartPaste);
+        if (entry.CanEdit) ButtonAction(entry.Pin != null ? "Edit pin…" : "Edit item", EditItem);
         ButtonAction(entry.Pin == null ? "Pin" : "Unpin", Pin);
         ButtonAction("Delete item", Delete);
         DockPanel.SetDock(actions, Dock.Top);
@@ -612,6 +767,8 @@ internal sealed class Controller : IDisposable
         CancelStack();
         application.DispatcherUnhandledException -= OnError;
         captureTimer.Stop();
+        maintenance.Stop();
+        Transfers.Clean(true);
         updateTimer.Stop();
         if (!source.IsDisposed)
         {

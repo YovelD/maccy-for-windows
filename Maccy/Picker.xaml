@@ -7,13 +7,13 @@
     <WindowChrome CaptionHeight="0" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="9"/>
   </WindowChrome.WindowChrome>
   <Window.Resources>
-    <Style TargetType="Button">
+    <Style x:Key="ButtonChrome" TargetType="ButtonBase">
       <Setter Property="Background" Value="{DynamicResource Badge}"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="Template">
         <Setter.Value>
-          <ControlTemplate TargetType="Button">
+          <ControlTemplate TargetType="ButtonBase">
             <Border x:Name="Box" CornerRadius="6" Background="{TemplateBinding Background}" BorderThickness="1"
                     BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
               <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
@@ -33,7 +33,8 @@
         </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Style TargetType="Button" BasedOn="{StaticResource ButtonChrome}"/>
+    <Style x:Key="ToolButton" TargetType="ButtonBase" BasedOn="{StaticResource ButtonChrome}">
       <Setter Property="Width" Value="30"/>
       <Setter Property="Height" Value="28"/>
       <Setter Property="Background" Value="Transparent"/>
@@ -89,21 +90,58 @@
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <Grid x:Name="HistoryPanel">
       <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
       <DockPanel Margin="16,8,10,6">
         <Button x:Name="MenuButton" DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource ToolButton}" Click="OpenMenu"/>
         <Button x:Name="ThemeButton" DockPanel.Dock="Right" Content="&#xE790;" Style="{StaticResource ToolButton}" Click="OpenThemes"/>
-        <StackPanel x:Name="PickerTitle" Orientation="Horizontal" Background="Transparent" MouseLeftButtonDown="DragTitle">
-          <Border Width="23" Height="23" CornerRadius="6" Background="{DynamicResource Accent}">
-            <Path Stroke="{DynamicResource OnAccent}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeEndLineCap="Round"
-                  VerticalAlignment="Center" HorizontalAlignment="Center" Data="M3,2 H1 V15 H12 V2 H10 M4,1 H9 V4 H4 Z M4,8 H9 M4,11 H7"/>
-          </Border>
-          <TextBlock Text="Maccy" Margin="8,0,0,1" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
-        </StackPanel>
+        <ToggleButton x:Name="KeepOpenButton" DockPanel.Dock="Right" Margin="0,0,2,0"
+                      Checked="ToggleKeepOpen" Unchecked="ToggleKeepOpen">
+          <ToggleButton.Style>
+            <Style TargetType="ToggleButton" BasedOn="{StaticResource ToolButton}">
+              <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource Accent}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </ToggleButton.Style>
+          <Path Width="16" Height="16" Stroke="{Binding Foreground, ElementName=KeepOpenButton}" StrokeThickness="1.3"
+                StrokeLineJoin="Round" StrokeEndLineCap="Round" Data="M4,1 H12 L11,3 V7 L13.5,10 H2.5 L5,7 V3 Z M8,10 V15"
+                RenderTransformOrigin=".5,.5">
+            <Path.Style>
+              <Style TargetType="Path">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsChecked, ElementName=KeepOpenButton}" Value="False">
+                    <Setter Property="RenderTransform"><Setter.Value><RotateTransform Angle="35"/></Setter.Value></Setter>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Path.Style>
+          </Path>
+        </ToggleButton>
+        <Border x:Name="TitleGrip" Background="Transparent" MouseLeftButtonDown="DragTitle" Cursor="SizeAll">
+          <StackPanel x:Name="PickerTitle" Orientation="Horizontal">
+            <Border Width="23" Height="23" CornerRadius="6" Background="{DynamicResource Accent}">
+              <Path Stroke="{DynamicResource OnAccent}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeEndLineCap="Round"
+                    VerticalAlignment="Center" HorizontalAlignment="Center" Data="M3,2 H1 V15 H12 V2 H10 M4,1 H9 V4 H4 Z M4,8 H9 M4,11 H7"/>
+            </Border>
+            <TextBlock Text="Maccy" Margin="8,0,0,1" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
       </DockPanel>
-      <Grid x:Name="SearchPanel" Grid.Row="1" ClipToBounds="True">
+      <Border x:Name="PrivacyIndicator" Grid.Row="1" Visibility="Collapsed" Margin="12,0,12,8" Padding="10,7"
+              CornerRadius="7" Background="{DynamicResource Selection}">
+        <DockPanel>
+          <TextBlock Text="&#xED1A;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource SelectedInk}"
+                     VerticalAlignment="Center" Margin="0,0,9,0"/>
+          <TextBlock x:Name="PrivacyMessage" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold"
+                     Foreground="{DynamicResource SelectedInk}" AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+      </Border>
+      <Grid x:Name="SearchPanel" Grid.Row="2" ClipToBounds="True">
         <Border x:Name="SearchBox" Background="{DynamicResource Field}" CornerRadius="8" BorderThickness="1" Height="35">
           <Border.Style>
             <Style TargetType="Border">
@@ -126,7 +164,7 @@
           </DockPanel>
         </Border>
       </Grid>
-      <Grid Grid.Row="2" Margin="8,0,8,7">
+      <Grid Grid.Row="3" Margin="8,0,8,7">
         <ListBox x:Name="Results" BorderThickness="0" HorizontalContentAlignment="Stretch"
             Background="Transparent" Foreground="{DynamicResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
             ScrollViewer.CanContentScroll="True" ScrollViewer.ScrollChanged="ResultsScrolled"
@@ -169,7 +207,7 @@
             <Style TargetType="ListBoxItem">
               <Setter Property="MinHeight" Value="36"/>
               <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-              <Setter Property="AutomationProperties.Name" Value="{Binding Entry.Title, Mode=OneTime}"/>
+              <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName, Mode=OneTime}"/>
               <Setter Property="ToolTip" Value="{Binding Tip, Mode=OneTime}"/>
               <Setter Property="Template">
                 <Setter.Value>
@@ -219,13 +257,20 @@
                     <Trigger Property="Background" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
                   </Style.Triggers></Style></Border.Style>
                 </Border>
-                <Grid>
+                <Grid x:Name="RowContent" ClipToBounds="True">
                   <local:RowTitleBlock TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                   <Image x:Name="HistoryImage" DataContextChanged="ThumbnailChanged" IsVisibleChanged="ThumbnailChanged"
                          MaxWidth="340" Stretch="Uniform" HorizontalAlignment="Left" UseLayoutRounding="False"/>
                 </Grid>
               </DockPanel>
               <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Prioritized}" Value="True">
+                  <Setter TargetName="ItemSymbol" Property="Foreground" Value="{DynamicResource Accent}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Blurred}" Value="True">
+                  <Setter TargetName="RowContent" Property="Effect"><Setter.Value><BlurEffect Radius="15"/></Setter.Value></Setter>
+                  <Setter TargetName="RowContent" Property="Opacity" Value=".6"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Shortcut}" Value=""><Setter TargetName="Keys" Property="Visibility" Value="Collapsed"/></DataTrigger>
               </DataTemplate.Triggers>
             </DataTemplate>
@@ -234,9 +279,10 @@
         <TextBlock x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="12"
             Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
       </Grid>
-      <Border x:Name="Footer" Grid.Row="3" Padding="18,7,12,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
+      <Border x:Name="Footer" Grid.Row="4" Padding="18,7,12,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
         <DockPanel>
-          <Button x:Name="ActionButton" DockPanel.Dock="Right" Padding="13,0" Height="28" FontWeight="SemiBold"
+          <Button x:Name="ActionButton" DockPanel.Dock="Right" Padding="10,0" MinWidth="88" Height="28" FontWeight="SemiBold"
+                  Focusable="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}"
                   Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" Click="UseSelected"/>
           <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
           <TextBlock x:Name="Count" FontSize="12" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

@@ -15,7 +15,7 @@ if (!$SkipBuild) {
     if ($LASTEXITCODE) { throw 'Release build failed.' }
 }
 $build = Join-Path $repoRoot 'Maccy/bin/Release/net481'
-$files = 'Maccy.exe', 'Maccy.exe.config', 'Maccy.Cli.exe', 'Maccy.Cli.exe.config', 'LICENSE'
+$files = & (Join-Path $PSScriptRoot 'PackageFiles.ps1')
 
 # The portable archive only includes the guide. Resolve links to other files at this revision.
 $docs = [uri]"https://github.com/YovelD/maccy-for-windows/blob/$commit/docs/"

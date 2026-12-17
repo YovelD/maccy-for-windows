@@ -55,7 +55,7 @@ internal static partial class OfficeChecks
         if (Desktop.GetForegroundWindow() != window) throw new InvalidOperationException("Test window lost focus.");
         Stroke Key(ushort code, bool up) => new() { Type = 1, Data = new StrokeData {
             Key = new Keyboard { Code = code, Flags = up ? 2u : 0u } } };
-        var strokes = keys.Select(key => Key(key, false)).Concat(keys.Reverse().Select(key => Key(key, true))).ToArray();
+        var strokes = keys.Select(key => Key(key, false)).Concat(Enumerable.Reverse(keys).Select(key => Key(key, true))).ToArray();
         if (SendInput((uint)strokes.Length, strokes, Marshal.SizeOf(typeof(Stroke))) != strokes.Length)
             throw new System.ComponentModel.Win32Exception();
     }

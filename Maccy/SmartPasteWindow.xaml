@@ -1,0 +1,68 @@
+<Window x:Class="Maccy.Windows.SmartPasteWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Smart Paste · Maccy" Width="645" Height="415" MinWidth="550" MinHeight="350" ShowInTaskbar="False"
+    FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True"
+    Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="{DynamicResource Badge}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+      <Setter Property="Margin" Value="6,0,0,0"/>
+      <Setter Property="Padding" Value="12,5"/>
+    </Style>
+  </Window.Resources>
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <TextBlock x:Name="ActionsTitle" Text="Smart Paste" MaxWidth="265" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="17" Margin="4,0,0,12"/>
+    <TextBlock Text="Preview" Grid.Column="1" Foreground="{DynamicResource Muted}" Margin="16,4,0,10"/>
+    <ListBox x:Name="Actions" Grid.Row="1" MinWidth="190" MaxWidth="265" Background="Transparent" BorderThickness="0"
+             Foreground="{DynamicResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             SelectionChanged="ActionChanged" AutomationProperties.LabeledBy="{Binding ElementName=ActionsTitle}">
+      <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem">
+          <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="ListBoxItem">
+                <Border Name="Box" CornerRadius="5" Background="Transparent" Padding="10,7">
+                  <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource Badge}"/></Trigger>
+                  <Trigger Property="IsSelected" Value="True">
+                    <Setter TargetName="Box" Property="Background" Value="{DynamicResource Selection}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource SelectedInk}"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </ListBox.ItemContainerStyle>
+    </ListBox>
+    <Border Grid.Row="1" Grid.Column="1" CornerRadius="8" Margin="12,0,0,0" Padding="10" Background="{DynamicResource Field}">
+      <Grid>
+        <Grid x:Name="ResultPanel">
+          <TextBox x:Name="TextPreview" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                   Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink}"/>
+          <Image x:Name="PicturePreview" FlowDirection="LeftToRight" Stretch="Uniform" StretchDirection="DownOnly"/>
+        </Grid>
+        <Button x:Name="Reveal" Content="Show preview" HorizontalAlignment="Center" VerticalAlignment="Center" Click="RevealPreview"/>
+      </Grid>
+    </Border>
+    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" x:Name="Status" Margin="4,9" MinHeight="18" TextWrapping="Wrap"
+               Foreground="{DynamicResource Muted}" AutomationProperties.LiveSetting="Polite"/>
+    <DockPanel Grid.Row="3" Grid.ColumnSpan="2">
+      <Button x:Name="Export" Content="Save as…" Click="ExportImage" DockPanel.Dock="Left" Visibility="Collapsed"/>
+      <WrapPanel HorizontalAlignment="Right">
+        <Button IsCancel="True" Content="Cancel"/>
+        <Button x:Name="CopyButton" Content="Copy" Click="Finish"/>
+        <Button x:Name="PasteButton" Content="Paste" Click="Finish"/>
+      </WrapPanel>
+    </DockPanel>
+  </Grid>
+</Window>

@@ -23,14 +23,14 @@ pwsh ./Store/Build-Msix.ps1 `
   -DisplayName 'Maccy for Windows (Unofficial)'
 ```
 
-Upload **`bin/Store/Maccy-Store_2.8.4.0_neutral.msix`**. The build compiles both executables, includes the upstream MIT license and offline privacy policy, and validates the package using MakeAppx. The file is unsigned at this stage. Microsoft signs it after it passes certification. The `LocalTest` package uses a separate identity for development. [Accepted packages and signing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
+Upload **`bin/Store/Maccy-Store_2.9.0.0_neutral.msix`**. The build compiles both executables, includes the upstream MIT license, third-party notices and offline privacy policy, and validates the package using MakeAppx. The file is unsigned at this stage. Microsoft signs it after it passes certification. The `LocalTest` package uses a separate identity for development. [Accepted packages and signing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
 
 ## 3. Test the submission build
 
 On a Windows test account with Developer Mode enabled, use a Windows SDK developer shell with `MakeAppx.exe` on PATH. Use a fresh layout directory and keep it in place while the test app is registered. To rehearse before reserving the name, run the build with `-LocalTest` and substitute the `Maccy-LocalTest` file below.
 
 ```powershell
-$package = Resolve-Path './bin/Store/Maccy-Store_2.8.4.0_neutral.msix'
+$package = Resolve-Path './bin/Store/Maccy-Store_2.9.0.0_neutral.msix'
 $layout = Join-Path $env:TEMP ('Maccy-layout-' + [guid]::NewGuid())
 MakeAppx.exe unpack /p $package /d $layout
 if ($LASTEXITCODE) { throw 'MSIX unpack failed.' }

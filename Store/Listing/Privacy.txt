@@ -8,4 +8,8 @@ You control what is kept. Open the notification-area menu to pause capture or sk
 
 Choosing an item puts it back on the Windows clipboard so your chosen application can receive it. Local scripts you run under your account can request history through Maccy's command-line tool. Windows clipboard history, cloud clipboard settings and any copies saved by a destination application are managed separately.
 
+Smart Paste transformations and QR processing run on this PC. Dragging an image or creating a text-file clip writes an unencrypted transfer file to your Windows temporary directory. Maccy attempts to remove these files after two minutes or at normal exit and checks for expired files at startup. Saved exports and copies kept by other apps are outside Maccy's control.
+
+The optional history time limit removes unpinned entries based on their last copy time. Presentation mode blurs history on screen until you reveal an item. It does not stop recording. Both features are off by default. If you assign an app to a pin, Maccy checks the active process when the picker opens to prioritize matching pins. Template fields are filled in locally and the resulting text goes to the Windows clipboard.
+
 For privacy questions, use the publisher support contact on this app's Microsoft Store listing. Please keep personal clipboard content out of support messages.

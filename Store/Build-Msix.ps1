@@ -53,8 +53,11 @@ $work = [IO.Directory]::CreateDirectory((Join-Path $output ([guid]::NewGuid().To
 try {
     $layout = [IO.Directory]::CreateDirectory((Join-Path $work 'layout')).FullName
     $assets = [IO.Directory]::CreateDirectory((Join-Path $layout 'Assets')).FullName
-    foreach ($name in 'Maccy.exe','Maccy.exe.config','Maccy.Cli.exe','Maccy.Cli.exe.config','LICENSE') {
-        Copy-Item -LiteralPath (Join-Path $build $name) -Destination $layout
+    $files = & (Join-Path $repoRoot 'scripts/PackageFiles.ps1')
+    foreach ($name in $files) {
+        $target = Join-Path $layout $name
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $target))
+        Copy-Item -LiteralPath (Join-Path $build $name) -Destination $target
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Listing/Privacy.txt') -Destination $layout
     $manifest.Save((Join-Path $layout 'AppxManifest.xml'))

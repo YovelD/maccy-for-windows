@@ -15,6 +15,7 @@ internal enum MatchStyle { Bold, Italic, Underline, Color }
 internal enum SearchFieldMode { Always, DuringSearch, Hidden }
 internal enum TrayIconStyle { Maccy, Clipboard, Scissors, Paperclip }
 internal enum PickerTheme { System, Light, Dark, Sage, Plum }
+internal enum RetentionUnit { Hours, Days, Weeks, Months }
 
 [DataContract]
 internal sealed class Preferences
@@ -24,6 +25,38 @@ internal sealed class Preferences
         "de.petermaurer.TransientPasteboardType", "net.antelle.keeweb"
     });
     [DataMember] public int Limit { get; set; } = 200;
+    [DataMember(EmitDefaultValue = false)] private int RetentionHours;
+    [DataMember(EmitDefaultValue = false)] public int RetentionAmount { get; set; }
+    [DataMember(EmitDefaultValue = false)] public RetentionUnit RetentionUnit { get; set; }
+    [OnDeserialized]
+    private void ReadLegacyRetention(StreamingContext context)
+    {
+        if (RetentionAmount == 0 && RetentionHours is 1 or 24 or 168)
+        {
+            RetentionAmount = 1;
+            RetentionUnit = RetentionHours switch { 24 => RetentionUnit.Days, 168 => RetentionUnit.Weeks, _ => RetentionUnit.Hours };
+        }
+        RetentionHours = 0;
+    }
+
+    internal bool IsExpired(Entry item, DateTime utcNow)
+    {
+        if (item.Pin != null || RetentionAmount <= 0 || item.Last >= utcNow.Ticks) return false;
+        long elapsed = utcNow.Ticks - item.Last;
+        switch (RetentionUnit)
+        {
+            case RetentionUnit.Hours: return elapsed / TimeSpan.TicksPerHour >= RetentionAmount;
+            case RetentionUnit.Days: return elapsed / TimeSpan.TicksPerDay >= RetentionAmount;
+            case RetentionUnit.Weeks: return elapsed / (7 * TimeSpan.TicksPerDay) >= RetentionAmount;
+            case RetentionUnit.Months:
+                // Add months to the copy date so January 31 expires on the last day of February.
+                var last = new DateTime(item.Last, DateTimeKind.Utc);
+                int months = (utcNow.Year - last.Year) * 12 + utcNow.Month - last.Month;
+                return months >= RetentionAmount && last.AddMonths(RetentionAmount) <= utcNow;
+            default: return false;
+        }
+    }
+    [DataMember(EmitDefaultValue = false)] public bool PresentationMode { get; set; }
     [DataMember] public SortOrder Sort { get; set; }
     [DataMember] public SearchMode Search { get; set; }
     [DataMember] public bool PasteByDefault { get; set; }
@@ -47,16 +80,28 @@ internal sealed class Preferences
     [DataMember] public int Position;
     [DataMember] public int? OpeningModifiers, Delay = 1500, LastX, LastY;
     [DataMember] public string PinGesture, DeleteGesture, PreviewGesture;
+    [DataMember(EmitDefaultValue = false)] public Dictionary<string, string> PickerGestures;
     public Shortcut Opening => new(System.Windows.Input.KeyInterop.KeyFromVirtualKey(Hotkey), (System.Windows.Input.ModifierKeys)(OpeningModifiers ?? 6));
-    public Shortcut Pinning => Gesture(PinGesture, "Alt+P");
-    public Shortcut Deleting => Gesture(DeleteGesture, "Alt+Delete");
-    public Shortcut Previewing => Gesture(PreviewGesture, "F2");
-    private static Shortcut Gesture(string text, string fallback)
+    public Shortcut Pinning => Gesture(PickerCommand.Pin);
+    public Shortcut Deleting => Gesture(PickerCommand.Delete);
+    public Shortcut Previewing => Gesture(PickerCommand.Preview);
+    public Shortcut Gesture(PickerCommand command)
     {
-        if (!Shortcut.TryParse(text, out var gesture)) Shortcut.TryParse(fallback, out gesture);
+        string text = command switch {
+            PickerCommand.Pin => PinGesture,
+            PickerCommand.Delete => DeleteGesture,
+            PickerCommand.Preview => PreviewGesture,
+            _ => PickerGestures != null && PickerGestures.TryGetValue(command.ToString(), out var saved) ? saved : null
+        };
+        if (!Shortcut.TryParse(text, out var gesture)) Shortcut.TryParse(PickerShortcuts.Defaults[command].gesture, out gesture);
         return gesture;
     }
-    public Preferences Copy() => (Preferences)MemberwiseClone();
+    public Preferences Copy()
+    {
+        var copy = (Preferences)MemberwiseClone();
+        if (PickerGestures != null) copy.PickerGestures = new Dictionary<string, string>(PickerGestures);
+        return copy;
+    }
 }
 
 [DataContract]
@@ -68,6 +113,10 @@ internal sealed class Entry
     [DataMember] public string Source { get; set; }
     [DataMember(EmitDefaultValue = false)] public string SourcePath { get; set; }
     [DataMember] public string Pin { get; set; }
+    [DataMember(EmitDefaultValue = false)] public string PinApps { get; set; }
+    [DataMember(EmitDefaultValue = false)] public bool IsTemplate { get; set; }
+    public bool MatchesApp(string process) => Pin != null && !string.IsNullOrEmpty(PinApps) &&
+        WindowsClipboard.MatchesApp(process, PinApps);
     [DataMember] public long First { get; set; }
     [DataMember] public long Last { get; set; }
     [DataMember] public int Copies { get; set; }
@@ -107,11 +156,15 @@ internal sealed class History
     private readonly Dictionary<Guid, (BitmapSource image, bool full)> thumbnails = new();
     private readonly LinkedList<Guid> thumbnailOrder = new();
     public Preferences Options => state.Options;
+    internal TransferFiles Transfers { get; }
     public IReadOnlyList<Entry> Items => state.Items;
 
     public History(string directory)
     {
         this.directory = directory;
+        using var sha = SHA256.Create();
+        var profile = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(directory).ToUpperInvariant()));
+        Transfers = new TransferFiles(Path.Combine(Path.GetTempPath(), "Maccy-Transfers-" + BitConverter.ToString(profile, 0, 12)));
         Directory.CreateDirectory(directory);
         index = Path.Combine(directory, "history-v1.dat");
         state = ReadIndex(directory);
@@ -120,6 +173,7 @@ internal sealed class History
         foreach (var file in Directory.EnumerateFiles(directory, "*.clip"))
             if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id) && !known.Contains(id)) Reclaim(file);
         Reclaim(index + ".tmp");
+        Expire();
     }
 
     internal static HistoryState ReadIndex(string directory)
@@ -193,9 +247,25 @@ internal sealed class History
             _ => items.OrderByDescending(item => item.Last)
         };
 
+    internal bool Expire()
+    {
+        if (Options.RetentionAmount == 0) return false;
+        var now = DateTime.UtcNow;
+        if (!Items.Any(item => Options.IsExpired(item, now))) return false;
+        Commit(Items.Where(item => !Options.IsExpired(item, now)), Options);
+        return true;
+    }
+
     private void Commit(IEnumerable<Entry> items, Preferences options)
     {
         var entries = items.ToList();
+        // An unrelated preference change (e.g. resizing the picker) does not refresh its rows.
+        // Only prune here if the retention setting itself changed. Idle expiry also refreshes the UI.
+        if (options.RetentionAmount != Options.RetentionAmount || options.RetentionUnit != Options.RetentionUnit)
+        {
+            var now = DateTime.UtcNow;
+            entries.RemoveAll(item => options.IsExpired(item, now));
+        }
         var retained = entries.Where(item => item.Pin != null)
             .Concat(Sort(entries.Where(item => item.Pin == null), options.Sort).Take(options.Limit)).ToList();
         var next = new HistoryState { Items = retained, Options = options };
@@ -216,6 +286,7 @@ internal sealed class History
 
     public void Add(Clip clip, string source, string sourcePath = null)
     {
+        Expire();
         var signatures = clip.Fingerprints();
         if (signatures.Count == 0) return;
         using var sha = SHA256.Create();
@@ -267,10 +338,14 @@ internal sealed class History
 
     private const string PinKeys = "bdefghijklmnorstuy[];'./-=\\";
     private readonly Random random = new();
-    public IEnumerable<string> AvailableKeys(Guid id) => PinKeys.Select(key => key.ToString())
-        .Where(key => Items.All(item => item.Id == id || item.Pin != key));
+    public IEnumerable<string> AvailableKeys(Guid id)
+    {
+        var assigned = PickerShortcuts.Assigned(Options);
+        return PinKeys.Select(key => key.ToString()).Where(key => PickerShortcuts.PinLabel(key, assigned).Length != 0 &&
+            Items.All(item => item.Id == id || item.Pin != key));
+    }
 
-    public void EditItem(Guid id, string title, string key, string replacementText)
+    public void EditItem(Guid id, string title, string key, string replacementText, string pinApps = null, bool? isTemplate = null)
     {
         var current = Items.FirstOrDefault(item => item.Id == id);
         if (current == null || !current.CanEdit) throw new InvalidOperationException("This item is no longer editable.");
@@ -279,6 +354,8 @@ internal sealed class History
         var updated = current.Copy();
         updated.Title = title;
         updated.Pin = key;
+        if (key != null && pinApps != null) updated.PinApps = string.IsNullOrWhiteSpace(pinApps) ? null : pinApps.Trim();
+        if (isTemplate.HasValue) updated.IsTemplate = key != null && isTemplate.Value && current.Kind is "Text" or "Rich text";
         if (replacementText == null) { Replace(updated); return; }
         if (current.Kind != "Text" && current.Kind != "Rich text") throw new InvalidOperationException("Only text content can be edited.");
         if (replacementText.Contains('\0')) throw new InvalidOperationException("Clipboard text cannot contain a null character.");
@@ -294,6 +371,13 @@ internal sealed class History
         string path = PayloadPath(updated.PayloadId);
         try { Write(path, clip); Replace(updated); }
         finally { if (!Items.Any(item => item.StoredId == updated.PayloadId)) Reclaim(path); }
+    }
+
+    internal void MovePinTo(Guid id, Guid target)
+    {
+        var pins = Items.Where(item => item.Pin != null).Select(item => item.Id).ToList();
+        int index = pins.IndexOf(target);
+        if (index >= 0) MovePin(id, index - pins.IndexOf(id));
     }
 
     public void MovePin(Guid id, int direction)
@@ -321,7 +405,13 @@ internal sealed class History
     public void TogglePin(Entry entry)
     {
         var updated = entry.Copy();
-        if (entry.Pin != null) { updated.Pin = null; Replace(updated); return; }
+        if (entry.Pin != null)
+        {
+            updated.Pin = updated.PinApps = null;
+            updated.IsTemplate = false;
+            Replace(updated);
+            return;
+        }
         // Reserved editing keys stay available in the search box.
         var keys = AvailableKeys(entry.Id).ToArray();
         updated.Pin = keys.Length == 0 ? "" : keys[random.Next(keys.Length)];

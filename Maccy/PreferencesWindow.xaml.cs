@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -16,25 +17,32 @@ public partial class PreferencesWindow : Window
     private readonly StartupRegistration startup;
     private readonly ReleaseChecker releases;
     private readonly string[] monitors;
+    private readonly Dictionary<PickerCommand, TextBox> fields = new();
+    private readonly History history;
+    private readonly string destination;
+    internal TextBox Pinning => fields[PickerCommand.Pin];
+    internal TextBox Deleting => fields[PickerCommand.Delete];
+    internal TextBox Previewing => fields[PickerCommand.Preview];
     private Uri releasePage;
 
     internal PreferencesWindow(Preferences original, Func<Preferences, string> apply,
-        StartupRegistration startup = null, ReleaseChecker releases = null, long? storageBytes = null)
+        StartupRegistration startup = null, ReleaseChecker releases = null, long? storageBytes = null,
+        History history = null, string destination = null)
     {
         InitializeComponent();
         L.Translate(this);
         options = original.Copy();
+        this.history = history;
+        this.destination = destination;
         this.apply = apply;
         this.startup = startup ?? new StartupRegistration();
         this.releases = releases ?? new ReleaseChecker();
         Lang.ItemsSource = new[] { L.T("System language") }.Concat(L.Languages.Select(L.LanguageName)).ToArray();
         Lang.SelectedIndex = Array.IndexOf(L.Languages, options.Language) + 1;
         Opening.Text = options.Opening.ToString();
-        Pinning.Text = options.Pinning.ToString();
-        Deleting.Text = options.Deleting.ToString();
-        Previewing.Text = options.Previewing.ToString();
+        BuildShortcutFields();
         Limit.Text = options.Limit.ToString();
-        StorageUsage.Text = storageBytes.HasValue ? string.Format(L.T("History on disk: {0:N1} MiB"), storageBytes.Value / 1048576.0) : "";
+        if (storageBytes.HasValue) UpdateStorageUsage(storageBytes.Value);
         Order.ItemsSource = new[] { "Last copied", "First copied", "Most copied" }.Select(L.T);
         Order.SelectedIndex = (int)options.Sort;
         Mode.ItemsSource = Enum.GetNames(typeof(SearchMode)).Select(L.T);
@@ -68,6 +76,15 @@ public partial class PreferencesWindow : Window
         Images.IsChecked = !options.SkipImages;
         Files.IsChecked = !options.SkipFiles;
         ClearQuit.IsChecked = options.ClearOnQuit;
+        Presentation.IsChecked = options.PresentationMode;
+        Presentation.Checked += (_, _) => RefreshPins();
+        Presentation.Unchecked += (_, _) => RefreshPins();
+        Categories.SelectionChanged += (_, _) => { if (!PinsTab.IsSelected) ShowDeletePrompt(false); };
+        RefreshPins();
+        Expiration.IsChecked = options.RetentionAmount > 0;
+        RetentionAmount.Text = Math.Max(1, options.RetentionAmount).ToString();
+        Retention.ItemsSource = Enum.GetNames(typeof(RetentionUnit)).Select(L.T);
+        Retention.SelectedIndex = (int)options.RetentionUnit;
         PauseCapture.IsChecked = options.Paused;
         ConfirmClear.IsChecked = !options.SkipClearPrompt;
         ClearSystem.IsChecked = options.ClearClipboard;
@@ -114,8 +131,174 @@ public partial class PreferencesWindow : Window
         var picker = new Microsoft.Win32.OpenFileDialog { Filter = L.T("Applications (*.exe)|*.exe") };
         if (picker.ShowDialog(this) != true) return;
         var name = Path.GetFileNameWithoutExtension(picker.FileName);
-        if (!WindowsClipboard.IsIgnoredApp(name, Ignored.Text))
+        if (!WindowsClipboard.MatchesApp(name, Ignored.Text))
             Ignored.Text = string.IsNullOrWhiteSpace(Ignored.Text) ? name : Ignored.Text.TrimEnd() + ", " + name;
+    }
+
+    private sealed class PinRow
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; }
+        public string Shortcut { get; set; }
+        public string Apps { get; set; }
+    }
+
+    private void RefreshPins()
+    {
+        if (history == null) { PinsTab.Visibility = Visibility.Collapsed; return; }
+        bool hidden = history.Options.PresentationMode || Presentation.IsChecked == true;
+        var assigned = PickerShortcuts.Assigned(history.Options);
+        var id = (PinsList.SelectedItem as PinRow)?.Id;
+        var index = Math.Max(0, PinsList.SelectedIndex);
+        var pins = history.Items.Where(item => item.Pin != null).Select(item => new PinRow {
+            Id = item.Id, Title = hidden ? L.T(item.Kind) : item.Title, Shortcut = PickerShortcuts.PinLabel(item.Pin, assigned),
+            Apps = hidden ? L.T("Presentation mode") : item.PinApps ?? L.T("No app priority")
+        }).ToList();
+        PinsList.ItemsSource = pins;
+        if (pins.Count > 0)
+            PinsList.SelectedItem = pins.FirstOrDefault(item => item.Id == id) ?? pins[Math.Min(index, pins.Count - 1)];
+        var key = history.Options.Pinning.ToString();
+        PinInstructions.Text = string.Format(L.T("Pin an item in history with {0}. Select a pin here to choose its apps or edit its template."),
+            key.Length == 0 ? L.T("Pin / unpin") : key);
+    }
+
+    private Entry SelectedPin => PinsList.SelectedItem is PinRow row
+        ? history.Items.FirstOrDefault(item => item.Id == row.Id && item.Pin != null) : null;
+
+    private void UpdateStorageUsage(long bytes) =>
+        StorageUsage.Text = string.Format(L.T("History on disk: {0:N1} MiB"), bytes / 1048576.0);
+
+    private void RefreshAfterPinChange()
+    {
+        RefreshPins();
+        UpdateStorageUsage(history.StorageBytes);
+    }
+
+    private void PinSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ShowDeletePrompt(false);
+        PinActions.IsEnabled = PinsList.SelectedItem != null;
+    }
+
+    private void UnpinSelected(object sender, RoutedEventArgs e)
+    {
+        if (SelectedPin is Entry entry) history.TogglePin(entry);
+        RefreshAfterPinChange();
+    }
+
+    private void RequestPinDeletion(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (SelectedPin == null) return;
+        ShowDeletePrompt(true);
+        KeepPin.Focus();
+    }
+
+    private void CancelPinDeletion(object sender, RoutedEventArgs e)
+    {
+        ShowDeletePrompt(false);
+        DeletePin.Focus();
+    }
+
+    private void ShowDeletePrompt(bool show)
+    {
+        DeletePrompt.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        PinActions.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void DeleteSelectedPin(object sender, RoutedEventArgs e)
+    {
+        if (!DeletePrompt.IsVisible) return;
+        if (SelectedPin is Entry entry) history.Delete(entry);
+        RefreshAfterPinChange();
+    }
+
+    private void PinTabKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !DeletePrompt.IsVisible) return;
+        e.Handled = true;
+        CancelPinDeletion(sender, e);
+    }
+
+    private void PinListKey(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if ((key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None) || options.Gesture(PickerCommand.Delete).Matches(key, Keyboard.Modifiers))
+            RequestPinDeletion(sender, e);
+        else if (key == Key.Enter || options.Gesture(PickerCommand.Edit).Matches(key, Keyboard.Modifiers))
+            EditSelectedPin(sender, e);
+    }
+
+    private void EditSelectedPin(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        ShowDeletePrompt(false);
+        if (SelectedPin is Entry entry)
+        {
+            var editor = new PinEditor(history, entry, destination) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            editor.ShowDialog();
+        }
+        RefreshAfterPinChange();
+    }
+
+    private void BuildShortcutFields()
+    {
+        foreach (var pair in PickerShortcuts.Defaults)
+        {
+            var name = pair.Key switch {
+                PickerCommand.Pin => "Pinning", PickerCommand.Delete => "Deleting", PickerCommand.Preview => "Previewing",
+                _ => pair.Key + "Gesture"
+            };
+            var box = new TextBox { Name = name, Width = 166, IsReadOnly = true, Text = options.Gesture(pair.Key).ToString(),
+                VerticalContentAlignment = VerticalAlignment.Center };
+            RegisterName(name, box);
+            box.PreviewKeyDown += RecordShortcut;
+            fields.Add(pair.Key, box);
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+            DockPanel.SetDock(box, Dock.Right);
+            row.Children.Add(box);
+            var label = L.T(pair.Value.label);
+            System.Windows.Automation.AutomationProperties.SetName(box, label);
+            row.Children.Add(new Label { Target = box, Content = label });
+            ShortcutFields.Children.Add(row);
+        }
+        void Reference(string description, string keys)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            var value = new TextBlock { Text = keys, Width = 166, TextWrapping = TextWrapping.Wrap, FlowDirection = FlowDirection.LeftToRight };
+            DockPanel.SetDock(value, Dock.Right);
+            row.Children.Add(value);
+            row.Children.Add(new TextBlock { Text = L.T(description), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 0) });
+            FixedShortcuts.Children.Add(row);
+        }
+        Reference("Copy / paste (reversed with automatic paste)", "Enter / Alt+Enter");
+        Reference("Paste with alternate formatting", "Alt+Shift+Enter");
+        Reference("Select / paste a recent item", "Ctrl+1…9 / Alt+1…9");
+        Reference("Select / paste a pin", L.T("Displayed key / Alt + key"));
+        Reference("Previous / next item", "↑ / ↓ · Ctrl+P / Ctrl+N");
+        Reference("First / last result", "Page Up / Page Down");
+        Reference("Save edits", "Ctrl+Enter");
+        Reference("Paste next stack item", "Ctrl+V");
+        Reference("Mark with the mouse", L.T("Ctrl+click"));
+        Reference("Pause capture from the tray", L.T("Alt+click"));
+        Reference("Ignore next copy from the tray", L.T("Alt+Shift+click"));
+        Reference("Close or cancel", "Esc");
+    }
+
+    private void RestoreOpening(object sender, RoutedEventArgs e) => Opening.Text = new Preferences().Opening.ToString();
+
+    private void RestoreShortcuts(object sender, RoutedEventArgs e)
+    {
+        RestoreOpening(sender, e);
+        foreach (var pair in fields) pair.Value.Text = PickerShortcuts.Defaults[pair.Key].gesture;
+    }
+
+    // Windows delivers the active global shortcut as WM_HOTKEY instead of KeyDown.
+    internal bool RecordActiveHotkey(Shortcut shortcut)
+    {
+        if (!IsActive || Keyboard.FocusedElement is not TextBox box || (box != Opening && !fields.ContainsValue(box))) return false;
+        box.Text = shortcut.ToString();
+        return true;
     }
 
     private void RecordShortcut(object sender, KeyEventArgs e)
@@ -155,6 +338,14 @@ public partial class PreferencesWindow : Window
 
     private void Save(object sender, RoutedEventArgs args)
     {
+        int amount = 0;
+        if (Expiration.IsChecked == true && (!int.TryParse(RetentionAmount.Text, out amount) || amount <= 0 || Retention.SelectedIndex < 0))
+        {
+            Categories.SelectedIndex = 1;
+            RetentionAmount.Focus();
+            Error.Text = L.T("Enter a whole number greater than zero.");
+            return;
+        }
         if (!int.TryParse(Limit.Text, out int limit) || limit < 1 || (limit > 999 && !(limit == 1000 && options.Limit == 1000)))
         { Error.Text = L.T("Choose a history limit between 1 and 999."); return; }
         if (!int.TryParse(ImageHeight.Text, out int imageHeight) || imageHeight < 1 || imageHeight > 200)
@@ -163,12 +354,24 @@ public partial class PreferencesWindow : Window
         { Error.Text = L.T("Choose a preview width of at least 200."); return; }
         if (!int.TryParse(Delay.Text, out int delay) || delay < 200 || delay > 100000)
         { Error.Text = L.T("Choose a preview delay between 200 and 100000 ms."); return; }
-        if (!Shortcut.TryParse(Opening.Text, out var opening) || !Shortcut.TryParse(Pinning.Text, out _) ||
-            !Shortcut.TryParse(Deleting.Text, out _) || !Shortcut.TryParse(Previewing.Text, out _))
-        { Error.Text = L.T("Choose a valid shortcut."); return; }
-        var keys = new[] { Opening.Text, Pinning.Text, Deleting.Text, Previewing.Text }.Where(key => key.Length > 0).ToArray();
-        if (keys.Distinct().Count() != keys.Length || keys.Any(key => ShortcutReserved(key)))
-        { Error.Text = L.T("Choose distinct shortcuts that are not reserved."); return; }
+        var used = new HashSet<Shortcut>();
+        foreach (var field in fields.Values.Prepend(Opening))
+        {
+            if (field.Text.Length == 0) continue;
+            bool valid = Shortcut.TryParse(field.Text, out var gesture);
+            if (valid && !PickerShortcuts.Reserved(gesture) && used.Add(gesture)) continue;
+            Categories.SelectedItem = ShortcutsTab;
+            field.Focus();
+            Error.Text = L.T(valid ? "Choose distinct shortcuts that are not reserved." : "Choose a valid shortcut.");
+            return;
+        }
+        if (history != null && history.Items.Any(item => !string.IsNullOrEmpty(item.Pin) && PickerShortcuts.PinLabel(item.Pin, used).Length == 0))
+        {
+            Categories.SelectedItem = ShortcutsTab;
+            Error.Text = L.T("Keep a Ctrl or Alt shortcut available for each pin.");
+            return;
+        }
+        Shortcut.TryParse(Opening.Text, out var opening);
         if (!CaptureRules.ValidFormatNames(Formats.Text))
         { Error.Text = L.T("Enter format names up to 255 characters or IDs from 1 to 65535."); return; }
         try { CaptureRules.Validate(Patterns.Text); }
@@ -182,6 +385,8 @@ public partial class PreferencesWindow : Window
         options.PinGesture = Pinning.Text;
         options.DeleteGesture = Deleting.Text;
         options.PreviewGesture = Previewing.Text;
+        options.PickerGestures = fields.Where(pair => pair.Key is not (PickerCommand.Pin or PickerCommand.Delete or PickerCommand.Preview))
+            .ToDictionary(pair => pair.Key.ToString(), pair => pair.Value.Text);
         options.Sort = (SortOrder)Order.SelectedIndex;
         options.Search = (SearchMode)Mode.SelectedIndex;
         options.Language = Lang.SelectedIndex > 0 ? L.Languages[Lang.SelectedIndex - 1] : null;
@@ -199,6 +404,9 @@ public partial class PreferencesWindow : Window
         options.SkipImages = Images.IsChecked != true;
         options.SkipFiles = Files.IsChecked != true;
         options.ClearOnQuit = ClearQuit.IsChecked == true;
+        options.PresentationMode = Presentation.IsChecked == true;
+        options.RetentionAmount = amount;
+        options.RetentionUnit = (RetentionUnit)Retention.SelectedIndex;
         options.Paused = PauseCapture.IsChecked == true;
         options.SkipClearPrompt = ConfirmClear.IsChecked != true;
         options.ClearClipboard = ClearSystem.IsChecked == true;
@@ -233,6 +441,4 @@ public partial class PreferencesWindow : Window
         catch (Exception ex) { Error.Text = ex.Message; }
         if (!Instance.IsPackaged && startup.Enabled != before) startup.Enabled = before;
     }
-    private static bool ShortcutReserved(string text) => text is "Ctrl+F2" or "Ctrl+Space" or "Alt+Down" or "Alt+Up"
-        or "Ctrl+Shift+Delete" or "Ctrl+Shift+Back" or "Ctrl+OemComma" || text.EndsWith("+Return") || text.EndsWith("+Enter");
 }

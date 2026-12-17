@@ -1,8 +1,59 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Input;
 
 namespace Maccy.Windows;
+
+internal enum PickerCommand
+{
+    Pin, Delete, Preview, SmartPaste, Edit, Mark, MoveUp, MoveDown, ClearSearch, ClearUnpinned,
+    ClearAll, Presentation, Preferences
+}
+
+internal static class PickerShortcuts
+{
+    internal static readonly Dictionary<PickerCommand, (string label, string gesture)> Defaults = new()
+    {
+        [PickerCommand.Pin] = ("Pin / unpin", "Alt+P"),
+        [PickerCommand.Delete] = ("Delete item", "Alt+Delete"),
+        [PickerCommand.Preview] = ("Preview", "F2"),
+        [PickerCommand.SmartPaste] = ("Smart Paste…", "Ctrl+K"),
+        [PickerCommand.Edit] = ("Edit item or pin", "Ctrl+F2"),
+        [PickerCommand.Mark] = ("Mark / unmark for stack", "Ctrl+Space"),
+        [PickerCommand.MoveUp] = ("Move pin up", "Alt+Up"),
+        [PickerCommand.MoveDown] = ("Move pin down", "Alt+Down"),
+        [PickerCommand.ClearSearch] = ("Clear search", "Ctrl+U"),
+        [PickerCommand.ClearUnpinned] = ("Clear unpinned…", "Ctrl+Shift+Delete"),
+        [PickerCommand.ClearAll] = ("Clear all…", "Ctrl+Shift+Backspace"),
+        [PickerCommand.Presentation] = ("Presentation mode", ""),
+        [PickerCommand.Preferences] = ("Preferences…", "Ctrl+,")
+    };
+
+    internal static bool Reserved(Shortcut gesture)
+    {
+        var key = gesture.Key;
+        var mods = gesture.Modifiers;
+        if (key is Key.Escape or Key.Tab or Key.Enter) return true;
+        if (mods == ModifierKeys.Control && key is Key.P or Key.N or Key.C or Key.V or Key.X or Key.A or Key.Z or Key.Y) return true;
+        return (mods is ModifierKeys.Control or ModifierKeys.Alt) && key >= Key.D1 && key <= Key.D9;
+    }
+
+    internal static HashSet<Shortcut> Assigned(Preferences options) =>
+        new(Defaults.Keys.Select(options.Gesture).Append(options.Opening));
+
+    // A pin can still be pasted with Alt when Ctrl is used by a picker action.
+    internal static string PinLabel(string key, HashSet<Shortcut> assigned)
+    {
+        if (string.IsNullOrEmpty(key)) return "";
+        var symbol = key.ToUpperInvariant();
+        if (!char.IsLetter(key[0])) return "Ctrl+" + symbol;
+        var letter = Key.A + (key[0] - 'a');
+        var control = new Shortcut(letter, ModifierKeys.Control);
+        if (!Reserved(control) && !assigned.Contains(control)) return "Ctrl+" + symbol;
+        return assigned.Contains(new Shortcut(letter, ModifierKeys.Alt)) ? "" : "Alt+" + symbol;
+    }
+}
 
 internal readonly struct Shortcut
 {
@@ -17,7 +68,7 @@ internal readonly struct Shortcut
             (ModifierKeys.Shift, "Shift"), (ModifierKeys.Windows, "Win") };
         var modifiers = Modifiers;
         return string.Concat(parts.Where(p => modifiers.HasFlag(p.Item1)).Select(p => p.Item2 + "+")) +
-            (Key >= Key.D0 && Key <= Key.D9 ? (Key - Key.D0).ToString() : Key.ToString());
+            (Key switch { Key.OemComma => ",", Key.Back => "Backspace", _ when Key >= Key.D0 && Key <= Key.D9 => (Key - Key.D0).ToString(), _ => Key.ToString() });
     }
     internal static bool TryParse(string text, out Shortcut shortcut)
     {
@@ -33,6 +84,8 @@ internal readonly struct Shortcut
             mods |= flag;
         }
         var name = parts.Last();
+        if (name == ",") name = "OemComma";
+        if (name.Equals("Backspace", StringComparison.OrdinalIgnoreCase)) name = "Back";
         if (name.Length == 1 && char.IsDigit(name[0])) name = "D" + name;
         if (!Enum.TryParse(name, true, out Key key) || !Enum.IsDefined(typeof(Key), key) || name.All(char.IsDigit) ||
             key == Key.None || KeyInterop.VirtualKeyFromKey(key) == 0 ||

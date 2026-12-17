@@ -42,7 +42,7 @@ internal static class Program
     [DllImport("kernel32")] private static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32")] private static extern uint WaitForSingleObject(IntPtr handle, uint timeout);
     [DllImport("kernel32", SetLastError = true)] private static extern bool GetExitCodeProcess(IntPtr process, out int code);
-    [DllImport("user32")] private static extern bool PostMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32")] internal static extern bool PostMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam);
 
     private static string ObjectName(IntPtr obj)
     {
@@ -141,6 +141,7 @@ internal static class Program
             HistoryChecks(root);
             SearchChecks();
             FormatChecks(root);
+            FeatureChecks.Core(Path.Combine(root, "features"));
             if (args.Contains("--core")) return;
 
             Check(LanguageDetection.Detect("Le jardin est plein de fleurs et les oiseaux chantent dans les arbres.")?.StartsWith("fr") == true,
@@ -234,7 +235,7 @@ internal static class Program
         Check(L.Languages.Length == 43 && L.T("General") == "Allgemein" && L.T("Copy recognized text") != "Copy recognized text",
             "All 43 upstream locales are available and German settings and preview actions use their translated labels");
         L.Language = previousLanguage;
-        Check(WindowsClipboard.IsIgnoredApp("KeepassXC", "Editor, keepassxc.EXE"), "Process exclusion handles case and executable suffix");
+        Check(WindowsClipboard.MatchesApp("KeepassXC", "Editor, keepassxc.EXE"), "Process matching handles case and executable suffix");
     }
 
     private static void FormatChecks(string root)
@@ -326,7 +327,8 @@ internal static class Program
         try
         {
             var url = new Uri("http://127.0.0.1:" + ((System.Net.IPEndPoint)server.LocalEndpoint).Port);
-            using var controller = new Controller(application, history, startup, new ReleaseChecker(url));
+            var output = new FeatureChecks.TestOutput();
+            using var controller = new Controller(application, history, startup, new ReleaseChecker(url), output, output.Notifications.Add);
             var deadline = DateTime.UtcNow.AddSeconds(15);
             while (history.Items.First(item => item.Kind == "Image").RecognizedText == null && DateTime.UtcNow < deadline) Pump(40);
             var indexed = Search.Filter(history.Items, "Saffron lighthouse", SearchMode.Exact).Single();
@@ -385,6 +387,8 @@ internal static class Program
             Check(picker.Selected.Title == "Greeting" && picker.Selected.Pin == "y" && history.Load(picker.Selected).PlainText == "Hello from Maccy",
                 "Pin editor saves an alias, shortcut and replacement content");
             SettingsChecks.Run(application, controller, history, startup, server, directory);
+            FeatureChecks.Windows(application, controller, history, directory);
+            FeatureChecks.KeepOpen(controller, picker, history, output);
             controller.Dispose();
             application.Shutdown();
         }
@@ -431,6 +435,16 @@ internal static class Program
             && history.Items.Single().Copies == 2, "Picker restores rich content without a feedback capture");
         WindowsClipboard.Restore(picker.Handle, history.Load(pinned), true);
         Check(Clipboard.GetText() == "Grüße 📋" && !Clipboard.ContainsData(DataFormats.Rtf), "Plain restore strips formatting");
+        controller.Open();
+        application.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => {
+            var window = application.Windows.OfType<SmartPasteWindow>().Single(w => w.IsVisible);
+            window.Actions.SelectedItem = L.T("Uppercase");
+            window.CopyButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }));
+        controller.SmartPaste();
+        Pump(120);
+        Check(Clipboard.GetText() == "Grüße 📋".ToUpper() && history.Items.Count == 1 &&
+            history.Load(history.Items.Single()).PlainText == "Grüße 📋", "Smart Paste restores only the result and leaves stored content intact");
 
         foreach (var marker in new[] { "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory" })
         {

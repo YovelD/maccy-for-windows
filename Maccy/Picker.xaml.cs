@@ -24,10 +24,18 @@ internal sealed class Row : INotifyPropertyChanged
     public string Query { get; set; }
     public SearchMode MatchedBy { get; set; }
     public bool HasThumbnail => Entry.Thumbnail != null;
+    public bool Private => History.Options.PresentationMode;
+    private bool revealed;
+    public bool Blurred => Private && !revealed;
+    public void Reveal(bool visible)
+    {
+        revealed = visible;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Blurred)));
+    }
     public int ImageHeight => History.Options.ThumbnailHeight;
-    public bool ShowAppIcon => History.Options.ShowAppIcons && (Entry.SourcePath != null || !string.IsNullOrEmpty(Entry.Source));
+    public bool ShowAppIcon => !Private && History.Options.ShowAppIcons && (Entry.SourcePath != null || !string.IsNullOrEmpty(Entry.Source));
     public ImageSource AppIcon => Appearance.SourceIcon(Entry);
-    public SolidColorBrush Swatch => History.Options.HideSwatches || HasThumbnail ? null : Appearance.HexSwatch(Entry.Title);
+    public SolidColorBrush Swatch => Private || History.Options.HideSwatches || HasThumbnail ? null : Appearance.HexSwatch(Entry.Title);
     public Entry Entry { get; set; }
     public string Key
     {
@@ -40,10 +48,14 @@ internal sealed class Row : INotifyPropertyChanged
         }
     }
     public int StackIndex { get; set; }
-    public string Shortcut => StackIndex > 0 ? string.Format(L.T("Stack {0}"), StackIndex) : string.IsNullOrEmpty(Key) ? "" : ShortcutLabel;
-    private string ShortcutLabel => (Key is "n" or "u" ? "Alt+" : "Ctrl+") + Key.ToUpperInvariant();
-    public string Tip => Entry.Title + "\n" + L.T(Entry.Kind) + (Entry.Pin != null ? L.T(" · Pinned") : "") +
+    public string PinLabel { get; set; }
+    public string Shortcut => StackIndex > 0 ? string.Format(L.T("Stack {0}"), StackIndex) :
+        PinLabel ?? (string.IsNullOrEmpty(Key) ? "" : "Ctrl+" + Key);
+    public string AccessibleName => Private ? L.T(Entry.Kind) : Entry.Title;
+    public string Tip => Private ? null : Entry.Title + "\n" + L.T(Entry.Kind) + (Entry.Pin != null ? L.T(" · Pinned") : "") +
+        (Entry.PinApps == null ? "" : " · " + Entry.PinApps) +
         (string.IsNullOrEmpty(Entry.Source) ? "" : " · " + Entry.Source);
+    public bool Prioritized { get; set; }
     public string Symbol => Entry.Pin != null ? "\uE718" : History.Options.HideTypeIcons ? "" : Entry.Kind switch
         { "Files" => "\uE8B7", "Image" => "\uEB9F", "Rich text" => "\uE8E9",
           "Text" when Entry.Title.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
@@ -62,10 +74,14 @@ public partial class Picker : Window
     private double listWidth, dragWidth;
     private int dragX;
     private Entry displayed;
+    internal string DestinationApp { get; private set; }
+    private Row revealed;
     private Point pressPoint;
     private System.Drawing.Point lastPointer;
-    private Guid? pressedPin;
+    private Row pressedRow;
+    private bool dragging, droppedInternally;
     private readonly MenuItem editAction;
+    private readonly MenuItem smartAction, presentationAction;
     private bool refreshing;
     private IReadOnlyList<Entry> unfilteredItems;
     private Preferences unfilteredOptions;
@@ -75,8 +91,11 @@ public partial class Picker : Window
     private bool MenuOpen => ActionsMenu.IsOpen || ThemeMenu.IsOpen;
     private readonly List<Guid> marked = new();
     private readonly List<MenuItem> pinActions = new();
+    private readonly Dictionary<PickerCommand, Action> commands = new();
+    private readonly Dictionary<(Key key, ModifierKeys mods), PickerCommand> shortcuts = new();
     private Size initialResize;
     internal bool Confirming { get; set; }
+    internal bool KeepOpen => KeepOpenButton.IsChecked == true;
     internal bool IsPreviewOpen => PreviewPane.Visibility == Visibility.Visible;
     internal Entry Selected => (Results.SelectedItem as Row)?.Entry;
     internal IntPtr Handle => new WindowInteropHelper(this).EnsureHandle();
@@ -103,24 +122,37 @@ public partial class Picker : Window
         SourceInitialized += (_, _) => HwndSource.FromHwnd(Handle).AddHook(WatchUserResize);
         previewTimer.Tick += (_, _) => { previewTimer.Stop(); ShowPreview(); };
         thumbnailTimer.Tick += LoadThumbnails;
-        IsVisibleChanged += (_, _) => { if (!IsVisible) manualPreview = null; SchedulePreview(); };
-        AddAction("Pin / unpin", "Alt+P", () => app.Pin());
-        editAction = AddAction("Edit item…", "Ctrl+F2", app.EditItem);
-        pinActions.Add(AddAction("Move pin up", "Alt+Up", () => app.MovePin(-1)));
-        pinActions.Add(AddAction("Move pin down", "Alt+Down", () => app.MovePin(1)));
-        AddAction("Mark / unmark for stack", "Ctrl+Space", () => Mark(Selected));
-        AddAction("Preview…", "F2", () => app.Preview());
-        AddAction("Delete item", "Alt+Delete", () => app.Delete());
+        IsVisibleChanged += (_, _) => { if (!IsVisible) { manualPreview = null; Reveal(null); } SchedulePreview(); };
+        Results.MouseLeave += (_, _) => Reveal(null);
+        smartAction = AddAction(PickerCommand.SmartPaste, app.SmartPaste);
+        AddAction(PickerCommand.Pin, app.Pin);
+        editAction = AddAction(PickerCommand.Edit, app.EditItem);
+        pinActions.Add(AddAction(PickerCommand.MoveUp, () => app.MovePin(-1)));
+        pinActions.Add(AddAction(PickerCommand.MoveDown, () => app.MovePin(1)));
+        AddAction(PickerCommand.Mark, () => Mark(Selected));
+        AddAction(PickerCommand.Preview, app.Preview);
+        AddAction(PickerCommand.Delete, app.Delete);
         ActionsMenu.Items.Add(new Separator());
-        AddAction("Clear unpinned…", "Ctrl+Shift+Delete", () => app.Clear(false));
-        AddAction("Clear all…", "Ctrl+Shift+Backspace", () => app.Clear(true));
-        AddAction("Preferences…", "Ctrl+,", () => app.Settings());
-        AddAction("Quit Maccy", "", app.Quit);
+        AddAction(PickerCommand.ClearUnpinned, () => app.Clear(false));
+        AddAction(PickerCommand.ClearAll, () => app.Clear(true));
+        presentationAction = AddAction(PickerCommand.Presentation, app.TogglePresentation);
+        AddAction(PickerCommand.Preferences, app.Settings);
+        AddAction(null, app.Quit);
+        commands[PickerCommand.ClearSearch] = Query.Clear;
         UpdateLabels();
         PreviewKeyDown += OnKey;
         ActionsMenu.Closed += (_, _) => SchedulePreview();
         ThemeMenu.Closed += (_, _) => { Query.Focus(); SchedulePreview(); };
-        Deactivated += (_, _) => { if (!MenuOpen && !Confirming) Hide(); };
+        Deactivated += (_, _) => {
+            if (MenuOpen || Confirming) return;
+            if (!KeepOpen) Hide();
+            else if (app.History.Options.PresentationMode)
+            {
+                Reveal(null);
+                manualPreview = null;
+                HidePreview();
+            }
+        };
     }
 
     internal void UpdateTheme()
@@ -177,9 +209,10 @@ public partial class Picker : Window
         return IntPtr.Zero;
     }
 
-    private MenuItem AddAction(string title, string keys, Action action)
+    private MenuItem AddAction(PickerCommand? command, Action action)
     {
-        var item = new MenuItem { Header = title, Tag = title, InputGestureText = keys, Style = (Style)Resources["HistoryAction"] };
+        if (command.HasValue) commands[command.Value] = action;
+        var item = new MenuItem { Tag = command, Style = (Style)Resources["HistoryAction"] };
         item.Click += (_, _) => action();
         ActionsMenu.Items.Add(item);
         return item;
@@ -188,21 +221,32 @@ public partial class Picker : Window
     {
         System.Windows.Automation.AutomationProperties.SetName(PreviewGrip, L.T("Preview pane width"));
         Placeholder.Text = L.T("Search clipboard history");
+        PrivacyMessage.Text = L.T("Presentation mode is on. Text and images are blurred.");
+        PrivacyMessage.FlowDirection = L.Direction;
+        PrivacyIndicator.ToolTip = L.T("Hover over an item to remove the blur.");
         System.Windows.Automation.AutomationProperties.SetName(Query, Placeholder.Text);
         System.Windows.Automation.AutomationProperties.SetName(Results, L.T("Clipboard history"));
         System.Windows.Automation.AutomationProperties.SetName(MenuButton, L.T("History menu"));
         MenuButton.ToolTip = L.T("History menu");
         System.Windows.Automation.AutomationProperties.SetName(ThemeButton, L.T("History theme"));
         ThemeButton.ToolTip = L.T("History theme");
+        TitleGrip.ToolTip = L.T("Drag to move the window");
+        System.Windows.Automation.AutomationProperties.SetName(KeepOpenButton, L.T("Keep Maccy on top after pasting"));
+        UpdateKeepOpenTip();
         System.Windows.Automation.AutomationProperties.SetName(ClearButton, L.T("Clear search"));
-        ClearButton.ToolTip = L.T("Clear search") + " (Ctrl+U)";
+        shortcuts.Clear();
+        foreach (var command in commands.Keys)
+        {
+            var gesture = app.History.Options.Gesture(command);
+            if (gesture.Key != Key.None) shortcuts[(gesture.Key, gesture.Modifiers)] = command;
+        }
+        var clear = app.History.Options.Gesture(PickerCommand.ClearSearch).ToString();
+        ClearButton.ToolTip = L.T("Clear search") + (clear.Length == 0 ? "" : " (" + clear + ")");
         foreach (var item in ActionsMenu.Items.OfType<MenuItem>())
         {
-            var title = (string)item.Tag;
-            item.Header = L.T(title);
-            if (title == "Pin / unpin") item.InputGestureText = app.History.Options.Pinning.ToString();
-            if (title == "Delete item") item.InputGestureText = app.History.Options.Deleting.ToString();
-            if (title == "Preview…") item.InputGestureText = app.History.Options.Previewing.ToString();
+            if (item.Tag is not PickerCommand command) { item.Header = L.T("Quit Maccy"); continue; }
+            item.Header = L.T(command == PickerCommand.Preview ? "Preview…" : PickerShortcuts.Defaults[command].label);
+            item.InputGestureText = app.History.Options.Gesture(command).ToString();
         }
     }
 
@@ -229,6 +273,7 @@ public partial class Picker : Window
 
     private void ResultsScrolled(object sender, ScrollChangedEventArgs args)
     {
+        if (args.VerticalChange != 0) Reveal(null);
         if (args.VerticalChange == 0 || pendingThumbnails.Count == 0) return;
         thumbnailTimer.Stop();
         thumbnailTimer.Start();
@@ -266,7 +311,7 @@ public partial class Picker : Window
     {
         previewTimer.Stop();
         if (!IsVisible || Selected == null || Confirming || MenuOpen || manualPreview == false ||
-            (manualPreview == null && !app.History.Options.AutoPreview))
+            (manualPreview == null && (!app.History.Options.AutoPreview || app.History.Options.PresentationMode)))
         {
             HidePreview();
             return;
@@ -334,26 +379,48 @@ public partial class Picker : Window
     }
     private void DragTitle(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || app.History.Options.Position != 4) return;
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        e.Handled = true;
         DragMove();
-        if (!Desktop.GetWindowRect(Handle, out var rect)) return;
+        if (app.History.Options.Position != 4 || !Desktop.GetWindowRect(Handle, out var rect)) return;
         var area = Forms.Screen.FromHandle(Handle).WorkingArea;
         var options = app.History.Options.Copy();
         options.LastX = rect.Left - area.Left;
         options.LastY = rect.Top - area.Top;
         app.History.Configure(options);
     }
+
+    private void UpdateKeepOpenTip() => KeepOpenButton.ToolTip = L.T(KeepOpen
+        ? "Stop keeping Maccy on top" : "Keep Maccy on top after pasting");
+
+    private void ToggleKeepOpen(object sender, RoutedEventArgs e)
+    {
+        UpdateKeepOpenTip();
+        Query.Focus();
+    }
+
     private void OpenMenu(object sender, RoutedEventArgs args)
     {
+        smartAction.IsEnabled = Selected != null;
+        presentationAction.IsChecked = app.History.Options.PresentationMode;
         editAction.IsEnabled = Selected?.CanEdit == true;
+        editAction.Header = L.T(Selected?.Pin == null ? "Edit item…" : "Edit pin…");
         foreach (var item in pinActions) item.IsEnabled = Selected?.Pin != null;
         ActionsMenu.PlacementTarget = MenuButton;
         ActionsMenu.IsOpen = true;
         SchedulePreview();
     }
 
+    internal void SetDestination(IntPtr destination)
+    {
+        var process = WindowsClipboard.WindowApp(destination, out _);
+        if (DestinationApp != process) unfilteredOptions = null;
+        DestinationApp = process;
+    }
+
     internal void Present(IntPtr destination = default, System.Drawing.Rectangle? trayBounds = null)
     {
+        SetDestination(destination);
         manualPreview = null;
         HidePreview();
         marked.Clear();
@@ -374,6 +441,11 @@ public partial class Picker : Window
         // Reserve the header, list insets and frame, then only the visible optional controls.
         double heightNeeded = 55 + (options.HideFooter ? 0 : 44) +
             (options.SearchField == SearchFieldMode.Always ? 43 : 0);
+        if (options.PresentationMode)
+        {
+            PrivacyIndicator.Measure(new Size(panelWidth - 2, double.PositiveInfinity));
+            heightNeeded += PrivacyIndicator.DesiredSize.Height;
+        }
         foreach (Row row in Results.Items)
         {
             heightNeeded += row.HasThumbnail ? Math.Max(36, row.ImageHeight + 10) : 36;
@@ -412,12 +484,15 @@ public partial class Picker : Window
         var existing = unfiltered && unfilteredOptions == options ? Results.ItemsSource as ObservableCollection<Row> : null;
         if (existing != null && unfilteredItems == history.Items) return existing;
         var pinned = Search.Filter(history.Items.Where(item => item.Pin != null), query, options.Search, out var pinMode);
+        if (!string.IsNullOrEmpty(DestinationApp)) pinned = pinned.OrderByDescending(item => item.MatchesApp(DestinationApp)).ToList();
         var recent = Search.Filter(history.Items.Where(item => item.Pin == null), query, options.Search, out var itemMode);
         var ordered = options.PinsAtBottom ? recent.Concat(pinned) : pinned.Concat(recent);
         int firstRecent = options.PinsAtBottom ? 0 : pinned.Count;
+        var assigned = pinned.Count == 0 ? null : PickerShortcuts.Assigned(options);
         string Key(Entry entry, int index) => entry.Pin ?? (index - firstRecent < 9 ? (index - firstRecent + 1).ToString() : "");
         Row Create(Entry entry, int index) => new() { History = history, Entry = entry, Key = Key(entry, index), Query = query,
-            MatchedBy = entry.Pin != null ? pinMode : itemMode };
+            PinLabel = entry.Pin == null ? null : PickerShortcuts.PinLabel(entry.Pin, assigned),
+            Prioritized = entry.MatchesApp(DestinationApp), MatchedBy = entry.Pin != null ? pinMode : itemMode };
         if (!unfiltered)
         {
             unfilteredItems = null;
@@ -453,6 +528,8 @@ public partial class Picker : Window
 
     internal void Refresh(Guid? keep)
     {
+        Reveal(null);
+        if (app.History.Options.PresentationMode) manualPreview = null;
         var history = app.History;
         var options = history.Options;
         if (marked.Count > 0) marked.RemoveAll(id => !history.Items.Any(item => item.Id == id));
@@ -481,6 +558,8 @@ public partial class Picker : Window
         SearchPanel.Height = showSearch ? double.NaN : 0;
         SearchPanel.Margin = showSearch ? new Thickness(12, 0, 12, 8) : new Thickness(0);
         PickerTitle.Visibility = options.HideTitle ? Visibility.Collapsed : Visibility.Visible;
+        PrivacyIndicator.Visibility = options.PresentationMode ? Visibility.Visible : Visibility.Collapsed;
+        MinHeight = options.PresentationMode ? 255 : 176;
         Footer.Visibility = options.HideFooter ? Visibility.Collapsed : Visibility.Visible;
         Empty.Text = L.T(Query.Text != "" ? "No matching items" : options.Paused ? "Clipboard capture is paused" : "Copy something to start your history");
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Hidden;
@@ -488,7 +567,8 @@ public partial class Picker : Window
         ActionButton.Content = L.T(options.PasteByDefault ? "Paste  ↵" : "Copy  ↵");
         if (marked.Count > 0)
         {
-            Count.Text = string.Format(L.T("{0} marked · Ctrl+Space to toggle"), marked.Count);
+            var shortcut = options.Gesture(PickerCommand.Mark).ToString();
+            Count.Text = string.Format(L.T("{0} marked"), marked.Count) + (shortcut.Length == 0 ? "" : " · " + shortcut);
             ActionButton.Content = marked.Count > 1 ? L.T("Start stack  ↵") : ActionButton.Content;
         }
         ActionButton.IsEnabled = marked.Count > 0 || Selected != null;
@@ -504,7 +584,21 @@ public partial class Picker : Window
 
     private void QueryChanged(object sender, TextChangedEventArgs args) { if (IsInitialized && !refreshing) Refresh(null); }
     private void SelectionChanged(object sender, SelectionChangedEventArgs args)
-    { if (ActionButton != null && !refreshing) { ActionButton.IsEnabled = Selected != null; SchedulePreview(); AnnounceSelection(); } }
+    {
+        if (ActionButton == null || refreshing) return;
+        if (app.History.Options.PresentationMode) { manualPreview = null; Reveal(null); }
+        ActionButton.IsEnabled = Selected != null;
+        SchedulePreview();
+        AnnounceSelection();
+    }
+
+    private void Reveal(Row row)
+    {
+        if (revealed == row) return;
+        revealed?.Reveal(false);
+        revealed = row;
+        revealed?.Reveal(true);
+    }
     internal void Mark(Entry entry)
     {
         if (entry == null) return;
@@ -518,59 +612,155 @@ public partial class Picker : Window
         Query.Focus();
     }
 
+    internal void FinishSelection()
+    {
+        if (!KeepOpen) { Hide(); return; }
+        if (marked.Count == 0) return;
+        marked.Clear();
+        Refresh(Selected?.Id);
+    }
+
     private async void UseMarkedOrSelected(ModifierKeys modifiers)
     {
         if (marked.Count == 0) { app.Choose(Selected, modifiers); return; }
         var entries = marked.Select(id => app.History.Items.First(item => item.Id == id)).ToList();
         await app.ChooseEntries(entries, modifiers);
     }
-    private void UseSelected(object sender, RoutedEventArgs args) => UseMarkedOrSelected(Keyboard.Modifiers);
+    private ModifierKeys ClickModifiers()
+    {
+        if (!KeepOpen || IsActive) return Keyboard.Modifiers;
+        // The destination owns keyboard input. Our message queue may still show
+        // Ctrl as down even after the destination has received its key-up.
+        var modifiers = ModifierKeys.None;
+        if (Desktop.Held(0x11)) modifiers |= ModifierKeys.Control;
+        if (Desktop.Held(0x10)) modifiers |= ModifierKeys.Shift;
+        if (Desktop.Held(0x12)) modifiers |= ModifierKeys.Alt;
+        if (Desktop.Held(0x5B) || Desktop.Held(0x5C)) modifiers |= ModifierKeys.Windows;
+        return modifiers;
+    }
+
+    private void UseSelected(object sender, RoutedEventArgs args) => UseMarkedOrSelected(ClickModifiers());
     private void RowClicked(object sender, MouseButtonEventArgs args)
     {
-        if (args.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(Results, source) is ListBoxItem item)
+        pressedRow = null;
+        if (dragging) return;
+        if (RowAt(args.OriginalSource) is Row row)
         {
-            if (Keyboard.Modifiers == ModifierKeys.Control) Mark(((Row)item.DataContext).Entry);
-            else UseMarkedOrSelected(Keyboard.Modifiers);
+            var modifiers = ClickModifiers();
+            if (modifiers == ModifierKeys.Control) Mark(row.Entry);
+            else
+            {
+                Results.SelectedItem = row;
+                UseMarkedOrSelected(modifiers);
+            }
         }
     }
 
     private Row RowAt(object source) => source is DependencyObject element &&
         ItemsControl.ContainerFromElement(Results, element) is ListBoxItem item ? item.DataContext as Row : null;
 
+    internal bool IsSelectionAt(System.Drawing.Point screenPoint)
+    {
+        var hit = InputHitTest(PointFromScreen(new Point(screenPoint.X, screenPoint.Y))) as DependencyObject;
+        return hit != null && (RowAt(hit) != null || hit == ActionButton || ActionButton.IsAncestorOf(hit));
+    }
+
     private void StartRowGesture(object sender, MouseButtonEventArgs e)
     {
         var row = RowAt(e.OriginalSource);
-        pressedPin = Query.Text == "" && row?.Entry.Pin != null && Keyboard.Modifiers == ModifierKeys.None ? row.Entry.Id : null;
+        // ListBoxItem otherwise focuses itself and captures the mouse even after MA_NOACTIVATE.
+        if (KeepOpen && row != null) e.Handled = true;
+        pressedRow = ClickModifiers() == ModifierKeys.None &&
+            (row?.HasThumbnail == true || (Query.Text == "" && row?.Entry.Pin != null)) ? row : null;
         pressPoint = e.GetPosition(Results);
     }
 
     private void RowMoved(object sender, MouseEventArgs e)
     {
+        if (dragging) return;
         var row = RowAt(e.OriginalSource);
         if (e.LeftButton == MouseButtonState.Released)
         {
-            pressedPin = null;
+            pressedRow = null;
             var position = Forms.Cursor.Position;
             if (position == lastPointer) return;
             lastPointer = position;
             if (row != null && !Confirming) Results.SelectedItem = row;
+            if (app.History.Options.PresentationMode && !Confirming) Reveal(row);
             return;
         }
-        if (!pressedPin.HasValue) return;
-        var delta = e.GetPosition(Results) - pressPoint;
-        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        var data = new DataObject("Maccy.Pin", pressedPin.Value.ToString());
-        try { DragDrop.DoDragDrop(Results, data, DragDropEffects.Move); }
-        finally { pressedPin = null; }
+        if (pressedRow != null && BeyondDragThreshold(e.GetPosition(Results) - pressPoint))
+            DragEntry(Results, pressedRow.Entry);
     }
 
-    private bool CanDropPin(DragEventArgs e) => pressedPin.HasValue && Query.Text == "" && RowAt(e.OriginalSource)?.Entry.Pin != null &&
+    private static bool BeyondDragThreshold(Vector delta) =>
+        Math.Abs(delta.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+        Math.Abs(delta.Y) >= SystemParameters.MinimumVerticalDragDistance;
+
+    internal void EnableImageDrag(Image image, Entry entry)
+    {
+        image.Cursor = Cursors.Hand;
+        image.MouseLeftButtonDown += (_, e) => {
+            pressPoint = e.GetPosition(image);
+            e.Handled = image.CaptureMouse();
+        };
+        image.MouseLeftButtonUp += (_, _) => image.ReleaseMouseCapture();
+        image.MouseMove += (_, e) => {
+            if (dragging || !image.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed ||
+                !BeyondDragThreshold(e.GetPosition(image) - pressPoint)) return;
+            image.ReleaseMouseCapture();
+            pressedRow = null;
+            DragEntry(image, entry);
+        };
+    }
+
+    private void DragEntry(UIElement origin, Entry entry)
+    {
+        dragging = true;
+        droppedInternally = false;
+        string path = null;
+        try
+        {
+            var data = new DataObject();
+            if (entry.Thumbnail != null || origin is Image)
+            {
+                var picture = app.History.Load(entry).ImagePreview(int.MaxValue);
+                if (picture == null) return;
+                data = app.Transfers.ImageData(picture, out path);
+            }
+            if (pressedRow != null && Query.Text == "" && entry.Pin != null) data.SetData("Maccy.Pin", entry.Id.ToString());
+            var result = DragDrop.DoDragDrop(origin, data, path == null ? DragDropEffects.Move : DragDropEffects.Copy);
+            if (!droppedInternally && result.HasFlag(DragDropEffects.Copy) && path != null)
+            {
+                path = null; // External consumers may still be reading it.
+                if (!KeepOpen) Hide();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or NotSupportedException)
+        { app.Notice("Could not drag this item."); }
+        finally
+        {
+            if (path != null) TransferFiles.Discard(path);
+            dragging = false;
+            pressedRow = null;
+        }
+    }
+
+    internal Entry NeighborPin(Entry entry, int direction)
+    {
+        var pins = app.History.Items.Where(item => item.Pin != null &&
+            item.MatchesApp(DestinationApp) == entry.MatchesApp(DestinationApp)).ToList();
+        int next = pins.IndexOf(entry) + direction;
+        return next >= 0 && next < pins.Count ? pins[next] : null;
+    }
+
+    private bool CanDropPin(DragEventArgs e) => dragging && pressedRow?.Entry.Pin != null && Query.Text == "" &&
+        RowAt(e.OriginalSource) is Row row && row.Entry.Pin != null && row.Prioritized == pressedRow.Prioritized &&
         e.Data.GetDataPresent("Maccy.Pin", false);
 
     private void PinDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = CanDropPin(e) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Effects = !CanDropPin(e) ? DragDropEffects.None : pressedRow.HasThumbnail ? DragDropEffects.Copy : DragDropEffects.Move;
         e.Handled = true;
     }
 
@@ -578,9 +768,10 @@ public partial class Picker : Window
     {
         if (CanDropPin(e))
         {
-            var pins = app.History.Items.Where(item => item.Pin != null).Select(item => item.Id).ToList();
-            var id = pressedPin.Value;
-            app.History.MovePin(id, pins.IndexOf(RowAt(e.OriginalSource).Entry.Id) - pins.IndexOf(id));
+            var id = pressedRow.Entry.Id;
+            droppedInternally = true;
+            app.History.MovePinTo(id, RowAt(e.OriginalSource).Entry.Id);
+            e.Effects = pressedRow.HasThumbnail ? DragDropEffects.Copy : DragDropEffects.Move;
             Refresh(id);
         }
         e.Handled = true;
@@ -593,7 +784,7 @@ public partial class Picker : Window
         var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(Results);
         peer?.RaiseNotificationEvent(System.Windows.Automation.AutomationNotificationKind.Other,
             System.Windows.Automation.AutomationNotificationProcessing.MostRecent,
-            string.Format(L.T("{0}, {1} of {2}"), Selected.Title, Results.SelectedIndex + 1, Results.Items.Count), "HistorySelection");
+            string.Format(L.T("{0}, {1} of {2}"), ((Row)Results.SelectedItem).AccessibleName, Results.SelectedIndex + 1, Results.Items.Count), "HistorySelection");
     }
 
     private void SelectRow(int index)
@@ -609,18 +800,10 @@ public partial class Picker : Window
         bool alt = mods.HasFlag(ModifierKeys.Alt), ctrl = mods.HasFlag(ModifierKeys.Control);
         // AltGr produces printable search characters on international layouts.
         if (ctrl && alt && Keyboard.IsKeyDown(Key.RightAlt) && !app.History.Options.Opening.Matches(key, mods)) return;
-        if (app.History.Options.Pinning.Matches(key, mods)) app.Pin();
-        else if (app.History.Options.Deleting.Matches(key, mods)) app.Delete();
-        else if (app.History.Options.Previewing.Matches(key, mods)) app.Preview();
+        if (shortcuts.TryGetValue((key, mods), out var command)) commands[command]();
         else if (key == Key.Escape) app.Dismiss();
-        else if (PreviewPane.IsKeyboardFocusWithin || (Keyboard.FocusedElement is Button && key == Key.Enter)) return;
+        else if (PreviewPane.IsKeyboardFocusWithin || (Keyboard.FocusedElement is ButtonBase && key == Key.Enter)) return;
         else if (key == Key.Enter) UseMarkedOrSelected(mods);
-        else if (ctrl && key == Key.Space) Mark(Selected);
-        else if (ctrl && key == Key.F2) app.EditItem();
-        else if (mods == (ModifierKeys.Control | ModifierKeys.Shift) && (key == Key.Delete || key == Key.Back)) app.Clear(key == Key.Back);
-        else if (alt && (key == Key.Up || key == Key.Down)) app.MovePin(key == Key.Up ? -1 : 1);
-        else if (mods == ModifierKeys.Control && key == Key.OemComma) app.Settings();
-        else if (mods == ModifierKeys.Control && key == Key.U) Query.Clear();
         else if (key == Key.PageUp || key == Key.PageDown)
         {
             Query.Focus();

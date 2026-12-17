@@ -13,8 +13,11 @@
     <RootNamespace>Maccy.Windows</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <PackageReference Include="PhotoSauce.NativeCodecs.Libwebp" Version="1.6.0-preview1" />
+    <PackageReference Include="System.Text.Json" Version="8.0.6" />
     <EmbeddedResource Include="../Assets/Tray/*.png" LogicalName="Tray.%(Filename).png" />
-    <EmbeddedResource Include="../Translations/**/*.strings"
+    <EmbeddedResource Include="../Translations/**/Windows.strings"
         WithCulture="false" LogicalName="MaccyLabels/%(RecursiveDir)%(Filename).strings" />
     <Reference Include="Windows">
       <HintPath>$(MSBuildProgramFiles32)\Windows Kits\10\UnionMetadata\$(OcrSdkVersion)\Windows.winmd</HintPath>
@@ -34,5 +37,6 @@
     <ProjectReference Include="../Cli/Maccy.Cli.csproj" ReferenceOutputAssembly="false" />
     <InternalsVisibleTo Include="Maccy.Checks" />
     <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

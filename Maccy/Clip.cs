@@ -57,6 +57,25 @@ internal sealed class Clip
     public string PlainText => Parts.TryGetValue(ClipFormat.Text, out var text)
         ? Encoding.Unicode.GetString(text).TrimEnd('\0') : null;
 
+    internal Clip InheritPrivacy(Clip source)
+    {
+        if (source.Parts.ContainsKey(ClipFormat.LocalOnly)) Parts[ClipFormat.LocalOnly] = new byte[4];
+        return this;
+    }
+
+    internal static Clip FromFile(string path)
+    {
+        var clip = new Clip();
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        writer.Write(20); // DROPFILES.pFiles
+        writer.Write(new byte[12]);
+        writer.Write(1); // fWide
+        writer.Write(Encoding.Unicode.GetBytes(path + "\0\0"));
+        clip.Parts[ClipFormat.Files] = buffer.ToArray();
+        return clip;
+    }
+
     internal static readonly ClipFormat[] ImageFormats = { ClipFormat.Png, ClipFormat.Jpeg, ClipFormat.Tiff, ClipFormat.Gif, ClipFormat.DibV5, ClipFormat.Dib };
     public bool HasImage => ImageFormats.Any(Parts.ContainsKey);
 

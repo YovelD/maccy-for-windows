@@ -9,6 +9,10 @@ Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> to find a link, a paragr
 
 Maccy for Windows is an independently maintained, **unofficial** Windows port of [Maccy for macOS](https://github.com/p0deje/Maccy).
 
+<p align="center">
+  <img src="docs/Demo.gif" alt="Searching clipboard history, pinning text, switching themes and resizing a photo with Smart Paste in Maccy for Windows">
+</p>
+
 ## Install
 
 | Choose an edition | Requirements | Getting started |
@@ -17,8 +21,6 @@ Maccy for Windows is an independently maintained, **unofficial** Windows port of
 | **[Download the portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip)** | Windows with [.NET Framework 4.8.1](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481) | Extract the whole ZIP and run `Maccy.exe`. Check for updates in Preferences. |
 
 The two editions keep separate histories and preferences. To keep your existing history when updating, use the same edition.
-
-![Searching clipboard history, pinning a link and switching themes in Maccy for Windows](docs/Demo.gif)
 
 ## Work from the keyboard
 
@@ -66,3 +68,5 @@ See how to [run the tests](docs/BUILDING.md#verification), [build the portable Z
 ## Credits and license
 
 Maccy and this port are distributed under the [MIT license](LICENSE). The Windows port uses [artwork](Assets) and [translations](Translations) from [Maccy 2.8.0](https://github.com/p0deje/Maccy/tree/2.8.0) by Alex Rodionov and the Maccy contributors. The original Swift sources are available in the [macOS repository](https://github.com/p0deje/Maccy).
+
+The demo uses Gorgo’s [public domain photograph of Moraine Lake](https://commons.wikimedia.org/wiki/File:Moraine_Lake_17092005.jpg).

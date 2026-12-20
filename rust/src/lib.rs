@@ -1,0 +1,11 @@
+pub mod actions;
+pub mod clipboard;
+pub mod integration;
+pub mod ipc;
+pub mod localization;
+pub mod model;
+mod patterns;
+pub mod search;
+pub mod shortcut;
+pub mod storage;
+pub mod ui;

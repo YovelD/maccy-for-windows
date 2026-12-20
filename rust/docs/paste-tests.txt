@@ -1,0 +1,28 @@
+Starting Win32 and RichEdit paste checks
+Passed WM_CLIPBOARDUPDATE, encrypted history, CLI get, native EDIT and RichEdit WM_PASTE, and plain restore.
+Original desktop clipboard restored from memory.
+OK  Four ordered EDIT pastes, each used once (manual, Ctrl+Space, Enter, sequential)
+OK  Four ordered EDIT pastes, each used once (manual, Ctrl+click, button, burst)
+OK  Reopening cancels staging and restores ordinary Ctrl+V
+OK  Original desktop clipboard restored
+OK  Four ordered EDIT pastes, each used once (automatic, Ctrl+Space, Enter, sequential)
+OK  Four ordered EDIT pastes, each used once (automatic, Ctrl+click, button, burst)
+OK  Original desktop clipboard restored
+Preparing independent Word and Excel documents
+OK  Scratch Office window ownership
+OK  Rust CLI and isolated profile
+OK  Global shortcut and focus restoration
+OK  Word RTF captured by Rust
+OK  Word to Rust to Excel A1 via filtered Alt+Enter, plain text
+OK  Two ordered Ctrl+V stack pastes in Excel
+OK  Excel to Rust to Word via Alt+Enter
+OK  CLI select preserved Word formatting on the pin
+OK  Custom pin shortcut, CLI restore and rich paste into Excel A4
+Matching synthetic records before edit: 2
+OK  Native unpinned editor
+OK  Ctrl+F2 edited the same unpinned item and pasted its new text into Excel A5
+OK  Native pin editor and shortcut selector
+OK  Ctrl+F2 changed the pin alias, app and content and pasted its body into Excel A6
+OK  OCR search restored the original image through Rust and pasted into Word
+Outside clipboard change: False
+OK  Original desktop clipboard restored

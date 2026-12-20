@@ -1,8 +1,41 @@
 # Build and test Maccy for Windows
 
-This is an unofficial native Windows port of [Maccy 2.8.0](https://github.com/p0deje/Maccy/releases/tag/2.8.0). The Windows target translates the Swift history, sorting, search, and pinning behavior into C#. It uses WPF for the picker, Win32 for clipboard updates and shortcuts, and the original Maccy app icon. The upstream MIT license is included.
+The [native Rust app and command-line client](../rust/) are the release targets for version 3. Both use the Windows x64 MSVC target and a statically linked C runtime. The C# reference remains available for compatibility tests.
 
 ## Build and run
+
+Install Rust stable for x64 MSVC, the Visual Studio C++ build tools, a Windows SDK with x64 packaging tools and PowerShell 7. Start at the repository root.
+
+```powershell
+Set-Location rust
+. ./dev.ps1
+cargo build --locked --release --bins
+./target/release/Maccy.exe
+```
+
+## Portable ZIP
+
+From the repository root, run `./rust/package.ps1`. The script rebuilds with local paths remapped, verifies both executables and writes `rust/dist/Maccy-Windows.zip` and its SHA-256 file. Add `-LocalTest` to validate a test MSIX. For production, follow the [Store instructions](PUBLISHING.md).
+
+For a GitHub release, set the version in [Cargo.toml](../rust/Cargo.toml), refresh the lockfile, run the checks and build from the commit to tag. Check the ZIP in an empty directory. Attach the ZIP and checksum to a stable numeric tag such as `v3.0.3`. Preserve the exact ZIP filename for the updater and verify the [public download](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip).
+
+## Verification
+
+From the repository root in PowerShell 7, run the unit tests and static checks.
+
+```powershell
+Set-Location rust
+. ./dev.ps1
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
+```
+
+For the extended synthetic suite, build the C# reference below first. From `rust/`, run `cargo test --locked --release --lib -- --include-ignored --test-threads=1` on an interactive Windows desktop with OCR installed. For separate live clipboard checks, read the [test precautions](../rust/tests/office/README.md).
+
+## C# 2.9.1 reference
+
+The remaining instructions cover the previous WPF app and its test tools. Use the Rust commands above for all version 3 releases.
 
 To build from source, install the .NET Framework 4.8.1 Developer Pack, a .NET 8 or newer SDK, and a Windows 10 or 11 SDK with versioned WinRT metadata. Run these commands from the repository root.
 
@@ -13,7 +46,7 @@ dotnet build Maccy/Maccy.csproj -c Release
 
 To build the Microsoft Store edition, see [Package and publish the MSIX](PUBLISHING.md). It targets Windows 11 22H2 or later, keeps its history in the package’s local app data, and uses Microsoft Store for updates and Windows Settings for startup.
 
-## Portable ZIP
+### Reference ZIP
 
 From a Git checkout, run the following command in PowerShell 7. It builds the Release configuration, packages the two programs, their configuration files, the MIT license and a copy of the user guide, and writes a SHA-256 checksum. Links in the packaged guide point to the current commit.
 
@@ -23,20 +56,13 @@ From a Git checkout, run the following command in PowerShell 7. It builds the Re
 
 The files are `bin/Portable/Maccy-Windows.zip` and `bin/Portable/Maccy-Windows.zip.sha256`. Use `-OutputDirectory` to choose another folder. Use `-SkipBuild` only if you have already built this revision in Release mode.
 
-### Publish a version manually
-
-1. Update [Directory.Build.props](../Directory.Build.props), commit the change and run the full checks below. Build the ZIP from the clean commit you intend to tag.
-2. Compare the output of `Get-FileHash ./bin/Portable/Maccy-Windows.zip -Algorithm SHA256` with the checksum file. Extract the archive in a fresh directory and test it.
-3. In [GitHub Releases](https://github.com/YovelD/maccy-for-windows/releases), draft a release for that commit with a matching numeric tag such as `v2.8.4`. Attach the ZIP as `Maccy-Windows.zip` and include the checksum in the notes. The portable updater looks for that exact filename on stable releases.
-4. Review the draft, publish it manually and check the [latest download](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip). Microsoft Store submissions are handled separately in Partner Center.
-
 ## Translating the Windows interface
 
 The Windows app embeds one UTF-8 `Windows.strings` file per language. Use [the English catalog](../Translations/en.lproj/Windows.strings) as the key list. Add each new label to all 43 catalogs in [Translations](../Translations), using the exact English source as the key. Preserve template tokens such as `{date}`, format fields such as `{0:N1}` and file filter patterns. The other tables in these folders are reference translations from the upstream macOS project.
 
 The core checks compare the keys and placeholders in every language. The desktop checks also load the preferences, pin editor and Smart Paste controls in each language.
 
-## Verification
+### Reference checks
 
 The checks exercise the upstream history and search cases, encrypted persistence, native clipboard-format conversion, and the WPF picker on a hidden test desktop.
 

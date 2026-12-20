@@ -12,31 +12,36 @@ permissions:
 jobs:
   build:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Build the app, CLI and checks
+      - name: Build the C# reference and checks
         run: dotnet build Checks/Maccy.Checks.csproj -c Release
 
       - name: Test history, search, translations and clipboard formats
         run: .\Checks\bin\Release\net481\Maccy.Checks.exe --core
 
-      - name: Package the portable ZIP and compute SHA-256
-        run: ./scripts/Build-Portable.ps1 -SkipBuild
+      - name: Test the Rust app and CLI
+        working-directory: rust
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          . ./dev.ps1
+          cargo test --locked --all-targets
 
-      - name: Validate a local MSIX with the test identity
-        run: ./Store/Build-Msix.ps1 -LocalTest
+      - name: Package the native ZIP and validate a test-identity MSIX
+        run: ./rust/package.ps1 -LocalTest
 
       - name: Keep the portable test build for 14 days
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portable-test-${{ github.sha }}
           path: |
-            bin/Portable/Maccy-Windows.zip
-            bin/Portable/Maccy-Windows.zip.sha256
+            rust/dist/Maccy-Windows.zip
+            rust/dist/Maccy-Windows.zip.sha256
           if-no-files-found: error
           retention-days: 14
           compression-level: 0

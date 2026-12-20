@@ -1,0 +1,66 @@
+[package]
+name = "maccy-windows"
+version = "3.0.3"
+license = "MIT"
+edition = "2024"
+default-run = "Maccy"
+
+[lib]
+name = "maccy"
+path = "src/lib.rs"
+
+[[bin]]
+name = "Maccy"
+path = "src/main.rs"
+
+[[bin]]
+name = "maccy-cli"
+path = "src/cli.rs"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1
+
+[dependencies]
+windows-core = "0.62"
+windows-numerics = "0.3"
+zeroize = "1"
+windows = { version = "0.62", features = [
+ "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common",
+ "Storage_Search", "Win32_UI_Accessibility", "Win32_System_Variant",
+ "Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory",
+ "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_Com",
+ "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
+ "Win32_Globalization", "Media_Ocr", "Globalization", "Graphics_Imaging",
+ "Storage_Streams", "Foundation_Collections", "Win32_System_SystemInformation",
+ "Win32_System_Ole", "Win32_System_Com_StructuredStorage", "Win32_Graphics_Gdi",
+ "Win32_UI_Shell", "Win32_UI_Shell_Common", "Storage", "Foundation" ] }
+windows-sys = { version = "0.61", features = [
+ "Win32_System_StationsAndDesktops",
+ "Win32_System_Diagnostics_Debug",
+ "Win32_System_Diagnostics_ToolHelp",
+ "Win32_Security_Cryptography","Win32_Foundation","Win32_Storage_FileSystem",
+ "Win32_Security_Authorization","Win32_System_Threading","Win32_System_LibraryLoader",
+ "Win32_System_Pipes","Win32_System_IO","Win32_System_RemoteDesktop","Win32_System_Memory",
+ "Win32_System_DataExchange","Win32_System_Registry","Win32_System_Com",
+ "Win32_Storage_Packaging_Appx","Win32_UI_Input_KeyboardAndMouse",
+ "Win32_UI_Controls", "Win32_UI_Controls_Dialogs","Win32_UI_HiDpi","Win32_UI_Accessibility",
+ "Win32_UI_WindowsAndMessaging","Win32_UI_Shell","Win32_Graphics_Gdi","Win32_Graphics_Dwm",
+ "Win32_System_Ole","Win32_System_SystemServices","Win32_Networking_WinHttp",
+ "Win32_System_SystemInformation","Win32_System_Performance","Win32_System_ProcessStatus" ] }
+uuid = {version = "1", features = ["v4"]}
+chrono = "0.4"
+sha2 = "0.10"
+base64 = "0.22"
+regex = "1"
+fancy-regex = "0.21"
+html-escape = "0.2"
+unicode-segmentation = "1"
+serde_json = {version="1",features=["arbitrary_precision","preserve_order"]}
+image = {version="0.25", default-features=false, features=["png","jpeg","bmp","webp","gif","tiff"]}
+qrcode = {version="0.14",default-features=false}
+rqrr = {version="0.10",default-features=false}
+
+[build-dependencies]
+winresource = "0.1"

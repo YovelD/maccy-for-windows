@@ -18,9 +18,9 @@ Maccy for Windows is an independently maintained, **unofficial** Windows port of
 | Choose an edition | Requirements | Getting started |
 | --- | --- | --- |
 | [![Get it from Microsoft Store](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9n862vr5mks2) | Windows 11 22H2 or later | Install from the Store and let it handle updates. |
-| **[Download the portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip)** | Windows with [.NET Framework 4.8.1](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481) | Extract the whole ZIP and run `Maccy.exe`. Check for updates in Preferences. |
+| **[Download the portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip)** | Windows x64, no .NET runtime required | Extract the whole ZIP and run `Maccy.exe`. Check for updates in Preferences. |
 
-The two editions keep separate histories and preferences. To keep your existing history when updating, use the same edition.
+**Upgrading from 2.x?** Stay with the same edition. For the portable ZIP, quit Maccy before extracting the new version into a fresh folder. On first launch, version 3 imports your encrypted history and preferences into a separate profile. The original stays on disk, even when you clear the new history. See the [upgrade guide](docs/GUIDE.md#upgrading-from-version-2).
 
 ## Work from the keyboard
 
@@ -31,7 +31,7 @@ The two editions keep separate histories and preferences. To keep your existing 
 | <kbd>F2</kbd> | Preview a clip or copy text recognized in an image by Windows OCR. |
 | <kbd>Ctrl</kbd> + <kbd>F2</kbd> | Edit a text clip before reusing it. |
 | <kbd>Ctrl</kbd> + <kbd>K</kbd> | Open Smart Paste to clean a link, reformat text, create or read a QR code, or convert an image. |
-| <kbd>Ctrl</kbd> + <kbd>Space</kbd> | Mark items in order. Press Enter, then Ctrl+V once per item to paste them in sequence. |
+| <kbd>Ctrl</kbd> + <kbd>Space</kbd> | Mark items in order. Click **Start stack** or press Enter, then Ctrl+V once per remaining item. |
 
 Drag an image from the history list to a folder or an attachment area to drop a PNG. Go to **Preferences → Pins** or press **Ctrl+F2** on a pin to prioritize it in specific applications or turn it into a [template](docs/GUIDE.md#templates-and-contextual-pins). In **Pins**, choose **Unpin** to return an item to regular history or **Delete item** to remove it from history after confirmation.
 
@@ -57,13 +57,13 @@ To propose a code or documentation change, read the [contribution guide](CONTRIB
 
 ## Build from source
 
-After installing the [build prerequisites](docs/BUILDING.md), run this command from the repository root.
+Version 3 is a native Rust app using Win32, Direct2D and DirectWrite. With [Rust stable and the Windows build tools](docs/BUILDING.md), run this command in PowerShell 7 from the repository root.
 
 ```powershell
-dotnet build Maccy/Maccy.csproj -c Release
+./rust/package.ps1
 ```
 
-See how to [run the tests](docs/BUILDING.md#verification), [build the portable ZIP](docs/BUILDING.md#portable-zip), [package the Microsoft Store edition](docs/PUBLISHING.md) or [compare the Windows and macOS versions](docs/PARITY.md).
+The portable ZIP is in `rust/dist/`. See the [tests](docs/BUILDING.md#verification), [Store packaging guide](docs/PUBLISHING.md), [native implementation](rust/) and [F2 performance measurements](rust/docs/preview.md). The C# 2.9.1 implementation remains available in this repository for comparison.
 
 ## Credits and license
 

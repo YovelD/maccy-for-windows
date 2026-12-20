@@ -1,6 +1,8 @@
 # Publish Maccy for Windows to Microsoft Store
 
-The first package version is **2.8.1.0**. It targets Windows 11 desktop, version 22H2 or later, which includes the .NET Framework 4.8.1 runtime used by this port. Store customers receive a Microsoft-signed installation and updates through the Store. This route covers the SmartScreen warning associated with downloading an unsigned executable. [Microsoft’s signing guide](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options)
+Version **3.0.3.0** is a native x64 MSIX for Windows 11 desktop, version 22H2 or later. Store customers receive a Microsoft-signed installation and updates through the Store. [Microsoft’s signing guide](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options)
+
+For an update to [the existing listing](https://apps.microsoft.com/detail/9n862vr5mks2), open [Maccy in Partner Center](https://partner.microsoft.com/dashboard/products/9N862VR5MKS2/overview) and skip registration. Keep the existing identity, price, markets and listing assets. Check for an existing submission before creating another one. The 2.9.1 package was architecture-neutral. Review device coverage before submitting the x64 update.
 
 ## 1. Register and reserve the product name
 
@@ -10,27 +12,27 @@ The first package version is **2.8.1.0**. It targets Windows 11 desktop, version
 
 ## 2. Build the upload file
 
-From the repository root, use PowerShell 7 on an x64 Windows build machine with the .NET 8 or newer SDK, the .NET Framework 4.8.1 Developer Pack and a Windows SDK with WinRT metadata and x64 packaging tools. Run the following block and paste the value shown for each field in Partner Center when prompted. The reserved product name is set on the last line.
+From the repository root, use PowerShell 7 with the [native build prerequisites](BUILDING.md#build-and-run). Run the following block and paste the value shown for each field in Partner Center when prompted. The reserved product name is set on the last line.
 
 ```powershell
 $identityName = Read-Host 'Package/Identity/Name'
 $publisher = Read-Host 'Package/Identity/Publisher (including CN=)'
 $publisherDisplayName = Read-Host 'Package/Properties/PublisherDisplayName'
-pwsh ./Store/Build-Msix.ps1 `
+pwsh ./rust/package.ps1 `
   -IdentityName $identityName `
   -Publisher $publisher `
   -PublisherDisplayName $publisherDisplayName `
   -DisplayName 'Maccy for Windows (Unofficial)'
 ```
 
-Upload **`bin/Store/Maccy-Store_2.9.1.0_neutral.msix`**. The build compiles both executables, includes the upstream MIT license, third-party notices and offline privacy policy, and validates the package using MakeAppx. The file is unsigned at this stage. Microsoft signs it after it passes certification. The `LocalTest` package uses a separate identity for development. [Accepted packages and signing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
+Upload **`rust/dist/Maccy-Store_3.0.3.0_x64.msix`**. The build compiles both executables, includes the upstream MIT license, third-party notices and offline privacy policy, and validates the package using MakeAppx. The file is unsigned at this stage. Microsoft signs it after it passes certification. The `LocalTest` package uses a separate identity for development. [Accepted packages and signing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
 
 ## 3. Test the submission build
 
 On a Windows test account with Developer Mode enabled, use a Windows SDK developer shell with `MakeAppx.exe` on PATH. Use a fresh layout directory and keep it in place while the test app is registered. To rehearse before reserving the name, run the build with `-LocalTest` and substitute the `Maccy-LocalTest` file below.
 
 ```powershell
-$package = Resolve-Path './bin/Store/Maccy-Store_2.9.1.0_neutral.msix'
+$package = Resolve-Path './rust/dist/Maccy-Store_3.0.3.0_x64.msix'
 $layout = Join-Path $env:TEMP ('Maccy-layout-' + [guid]::NewGuid())
 MakeAppx.exe unpack /p $package /d $layout
 if ($LASTEXITCODE) { throw 'MSIX unpack failed.' }
@@ -67,7 +69,7 @@ In the product overview, select **Start your submission**. Complete the sections
 
 **Restricted capability justification for `runFullTrust`**
 
-> Maccy is a WPF desktop clipboard manager. It listens for Win32 clipboard changes while running in the notification area, registers a user-configurable global shortcut, restores native clipboard formats, and pastes into the previously focused desktop application at the user’s request. It runs with the signed-in user’s privileges. History is encrypted locally and image text recognition runs on the device.
+> Maccy is a native Rust desktop clipboard manager. It listens for Win32 clipboard changes while running in the notification area, registers a user-configurable global shortcut, restores native clipboard formats, and pastes into the previously focused desktop application at the user’s request. It runs with the signed-in user’s privileges. History is encrypted locally and image text recognition runs on the device.
 
 **Notes for certification**
 
@@ -75,4 +77,4 @@ In the product overview, select **Start your submission**. Complete the sections
 
 ## Future updates
 
-Keep the same Partner Center product and package identity. Increase the version in [Directory.Build.props](../Directory.Build.props), leaving the fourth component zero, rebuild and create a new submission under the same product. After approval, Store customers receive updates through Microsoft Store. [Store package numbering](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
+Keep the same Partner Center product and package identity. Increase the version in [Cargo.toml](../rust/Cargo.toml) and refresh the lockfile. The packaging script adds a fourth component of zero. Rebuild and create a new submission under the same product. After approval, Store customers receive updates through Microsoft Store. [Store package numbering](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Development-only adapter to the original C# fixtures. Never packaged. -->
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <StartupObject>RustOffice</StartupObject>
+    <AssemblyName>Maccy.Checks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Maccy"><HintPath>../../../Maccy/bin/Release/net481/Maccy.exe</HintPath></Reference>
+    <Reference Include="Microsoft.CSharp"/>
+    <Reference Include="Accessibility"/>
+    <Reference Include="UIAutomationClient"/>
+    <Reference Include="UIAutomationTypes"/>
+    <Reference Include="System.Runtime.Serialization"/>
+    <Compile Include="../../../Checks/*.cs" Link="Reference/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

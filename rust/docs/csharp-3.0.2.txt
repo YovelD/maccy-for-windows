@@ -1,0 +1,17 @@
+Text: 1000 entries, 20 containers
+Scroll after opening (100 steps): median 3.35 ms, p95 8.19 ms, max 10.09 ms
+Changed median 10.22 ms, reopen median 2.74 ms
+Scroll while filtering (200 steps): median 4.13 ms, p95 9.06 ms, max 13.17 ms
+Scroll after clearing search (200 steps): median 3.37 ms, p95 6.17 ms, max 18.53 ms
+OK  The search caret blinks and resets on selection
+Missing source icons: 1000 entries, 20 containers
+Scroll after opening (100 steps): median 3.40 ms, p95 7.10 ms, max 10.52 ms
+Changed median 7.29 ms, reopen median 2.67 ms
+Scroll while filtering (200 steps): median 4.11 ms, p95 9.13 ms, max 16.12 ms
+Scroll after clearing search (200 steps): median 3.33 ms, p95 5.29 ms, max 9.59 ms
+25% wide images: 1000 entries, 18 containers
+Scroll after opening (100 steps): median 4.79 ms, p95 7.07 ms, max 11.00 ms
+Changed median 7.25 ms, reopen median 4.33 ms
+Scroll while filtering (200 steps): median 4.40 ms, p95 9.67 ms, max 26.78 ms
+Scroll after clearing search (200 steps): median 5.08 ms, p95 7.22 ms, max 11.12 ms
+OK  Large-history selection, pin order, stack and preferences

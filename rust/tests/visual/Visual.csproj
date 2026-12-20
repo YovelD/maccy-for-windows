@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test-only WPF reference. The Rust distribution never includes this project. -->
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Maccy.Checks</AssemblyName>
+    <RestoreSources>$(MSBuildProjectDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Maccy"><HintPath>../../../Maccy/bin/Release/net481/Maccy.exe</HintPath></Reference>
+    <Reference Include="System.Runtime.Serialization"/>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,41 @@
+Run 1 (after)
+
+running 1 test
+test ui::bench::motion::f2_scrolling ... F2 first frame 13.251 ms, detailed image 73.103 ms
+DPI 96, 850 x 550 DIP, 32 entries including 4 encrypted 2560 x 1440 PNGs
+Wheel with fixed image (n=40) median 3.648 ms p95 4.585 ms max 4.934 ms
+Hover into text (n=20) median 7.578 ms p95 8.994 ms max 11.356 ms
+Hover into image (n=20) median 8.193 ms p95 10.101 ms max 11.822 ms
+Additional time to final detailed image 0.002 ms
+Uncached image hover first frame 7.365 ms, detailed image 118.112 ms
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 70 filtered out; finished in 1.26s
+
+Run 2 (after)
+
+running 1 test
+test ui::bench::motion::f2_scrolling ... F2 first frame 11.218 ms, detailed image 75.292 ms
+DPI 96, 850 x 550 DIP, 32 entries including 4 encrypted 2560 x 1440 PNGs
+Wheel with fixed image (n=40) median 3.853 ms p95 4.867 ms max 5.722 ms
+Hover into text (n=20) median 7.643 ms p95 9.372 ms max 13.036 ms
+Hover into image (n=20) median 8.766 ms p95 11.035 ms max 11.423 ms
+Additional time to final detailed image 0.002 ms
+Uncached image hover first frame 7.584 ms, detailed image 110.185 ms
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 70 filtered out; finished in 1.31s
+
+Run 3 (after)
+
+running 1 test
+test ui::bench::motion::f2_scrolling ... F2 first frame 10.770 ms, detailed image 64.245 ms
+DPI 96, 850 x 550 DIP, 32 entries including 4 encrypted 2560 x 1440 PNGs
+Wheel with fixed image (n=40) median 3.453 ms p95 4.522 ms max 6.167 ms
+Hover into text (n=20) median 7.128 ms p95 10.267 ms max 11.657 ms
+Hover into image (n=20) median 8.110 ms p95 10.527 ms max 11.303 ms
+Additional time to final detailed image 0.003 ms
+Uncached image hover first frame 6.968 ms, detailed image 116.347 ms
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 70 filtered out; finished in 1.25s

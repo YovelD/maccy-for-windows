@@ -2,9 +2,17 @@
 
 ## Install and run
 
-Install [Maccy for Windows (Unofficial) from the Microsoft Store](https://apps.microsoft.com/detail/9n862vr5mks2) or download the [portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip). Each edition keeps its own history and preferences. The portable executable requires Windows with [.NET Framework 4.8.1](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481). Extract the archive and run the executable from the extracted folder.
+Install [Maccy for Windows (Unofficial) from the Microsoft Store](https://apps.microsoft.com/detail/9n862vr5mks2) or download the [portable ZIP](https://github.com/YovelD/maccy-for-windows/releases/latest/download/Maccy-Windows.zip). Each edition keeps its own history and preferences. The version 3 portable app and CLI run on Windows x64 without .NET. Extract the archive and run `Maccy.exe` from the extracted folder.
 
 Open Maccy, copy something, then press **Ctrl+Shift+C** to open your history. You can also click the Maccy icon in the notification area. Right-click the icon for preferences, capture controls, and Quit.
+
+## Upgrading from version 2
+
+1. Keep the same edition. For the Store edition, update through Microsoft Store. For the portable edition, disable launch at sign-in if enabled, quit Maccy from the tray, then unpack the new ZIP into a fresh folder. You can re-enable startup from the new folder.
+2. Leave enough free space for both histories. On first launch, version 3 copies the previous encrypted history, pins and preferences into a separate profile. Wait for the import to finish. If an error appears, keep both folders and quit the old app before retrying.
+3. Check your pins and privacy rules. Some .NET regular expressions are unsupported. An incompatible exclusion blocks capture until you correct it in **Preferences → Privacy**.
+
+The two profiles evolve independently. Clearing or expiring items in one leaves the other intact. Returning to version 2 opens the original profile. Run only one version at a time. If you set `MACCY_HISTORY_DIRECTORY`, that folder is used directly and automatic import is disabled.
 
 ## Move the history window or keep it open
 
@@ -50,7 +58,7 @@ If Excel shows a moving border around a copied range, press Esc in Excel before 
 - Captures Unicode text, HTML, RTF, file paths, PNG, GIF, JPEG, TIFF and Windows bitmaps. Whitespace-only plain text is skipped. When all capture types are enabled, Maccy also preserves companion MIME formats and selected self-contained Office formats. Each copy has a 128 MiB capture budget. If one format is too large, Maccy can still keep smaller representations. When a text exclusion cannot be checked because the text is too large, Maccy skips the copy.
 - Keeps 200 unpinned entries by default. Preferences support limits from 1 to 999, three sort orders, pin placement, four search modes, and a configurable opening shortcut. An existing limit of 1,000 remains usable.
 - A full history makes room for a new copy before ranking it, including with **Most copied**. A repeated copy updates its count and recency. A plain copy matching an existing rich entry retains its original formatting and pin.
-- Stores clipboard payloads and the history index under `%LOCALAPPDATA%\Maccy\History`, encrypted for the current Windows user with DPAPI. Ordinary clearing keeps pinned entries. The privacy settings can also empty the Windows clipboard when history is cleared, or remove unpinned entries at normal exit.
+- Version 3 encrypts clipboard payloads and the history index for the current Windows user with DPAPI. The portable profile is `%LOCALAPPDATA%\Maccy\History-Rust`. The Store profile is `History-Rust` in the package’s local app data. Version 2 uses the adjacent `History` folder. Ordinary clearing keeps pinned entries. The privacy settings can also empty the Windows clipboard when history is cleared, or remove unpinned entries at normal exit.
 - Honors Windows clipboard-history exclusions and preserves the cloud-clipboard opt-out on restore. Use **Pause capture**, **Ignore next copy**, or the ignored process list for apps that do not mark sensitive copies.
 - Alt+click the tray icon to pause or resume capture. Alt+Shift+click skips the next copy. Scripts can use `Maccy.Cli.exe capture` to read the state or add `pause`, `resume`, or `skip-next` to change it.
 
@@ -82,7 +90,9 @@ For any pin, click **+** beside the app field to add the active process, or ente
 
 **Image search.** Maccy recognizes text in copied images on this PC using an installed Windows OCR language. Search for a word in the image to find it. Press F2 to see the picture, its original dimensions and byte size, its source, and its copy dates and count. Choose **Copy recognized text** to put the OCR result on the clipboard. The pane stays open as you navigate. Selecting the result copies the original image. Existing images are indexed when Maccy starts. If no OCR language is installed, add optical character recognition for a language in Windows Settings and restart Maccy.
 
-**Paste stacks.** Mark entries with Ctrl+Space or Ctrl+click in the order you want to paste them. You can search between marks. Press Enter to start the stack, then press Ctrl+V once per item in the destination apps. With automatic paste enabled, the first item pastes immediately. A new copy or reopening the picker cancels the stack. You can also cancel it from the tray menu.
+**Preview while scrolling.** With F2 open, Maccy shows an available thumbnail first and loads the detailed picture when the selection settles. Pasting uses the original image. Closing the pane releases the detailed previews.
+
+**Paste stacks.** Mark entries with Ctrl+Space or Ctrl+click in the order you want to paste them. You can search between marks. Click **Start stack** or press **Enter** to activate the stack. Press Ctrl+V once per item in the destination apps. With automatic paste enabled, the first item pastes immediately. A new copy or reopening the picker cancels the stack. You can also cancel it from the tray menu.
 
 **Item editing.** Select a text clip or a pin and press Ctrl+F2 to edit it. Unpinned clips stay unpinned. Pins also have a shortcut field with letters and punctuation. Ctrl+Enter saves. Editing rich-text content converts it to plain text. Editing only the alias or shortcut preserves formatting. Alt+Up and Alt+Down change the order of pinned items. With an empty search you can also drag a pin onto another pin.
 
@@ -90,7 +100,7 @@ For any pin, click **+** beside the app field to add the active process, or ente
 
 The interface follows the Windows display language. In **Preferences → General**, you can choose among 43 locales for the Windows interface, including Smart Paste, keyboard shortcuts and all preferences tabs. This tab also controls per-user launch at sign-in. Keep the executable in a stable location when enabling startup.
 
-- **Privacy** controls text, image and file capture independently. The applications field takes process names with or without `.exe`. Turn on **Capture only from the listed apps** to use an allowlist. Add text exclusions as one .NET regular expression per line and custom clipboard format exclusions as one registered name or numeric Windows format ID per line. Filters apply to new copies.
+- **Privacy** controls text, image and file capture independently. The applications field takes process names with or without `.exe`. Turn on **Capture only from the listed apps** to use an allowlist. Add text exclusions as one regular expression per line and custom clipboard format exclusions as one registered name or numeric Windows format ID per line. Filters apply to new copies.
 - **Shortcuts** lists the global opening shortcut, customizable history actions and fixed controls. Focus a field and press the desired keys, or press Backspace to clear it. You can assign an optional shortcut to presentation mode. To restore only the global shortcut, choose **Restore Ctrl+Shift+C** and save. **Reset all shortcuts** restores the global and history action defaults. Edit individual pin keys in **Pins**.
 - Click the palette in the history window to change themes without clearing your search. You can also use **Appearance → History theme**. **System** follows the Windows app mode by default. Choose **Light**, **Dark**, **Sage** or **Plum** to keep a fixed palette. Windows high contrast takes priority.
 - **Appearance → Maximum history image height** changes thumbnails already in history and new copies. The range is 1–200 Windows display units and the default is 40. Try 16 for compact rows. Images retain their proportions and pasting restores the original image.

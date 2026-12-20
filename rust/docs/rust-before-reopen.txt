@@ -1,0 +1,72 @@
+
+running 46 tests
+test actions::images::tests::malformed_or_oversized_images ... ok
+test actions::images::tests::png_and_dib_preserve_unicode_qr ... ok
+test actions::templates::tests::named_fields_are_literal_and_local ... ok
+test actions::templates::tests::names_distinct_bounded_and_unicode ... ok
+test actions::tests::json_preserves_keys_numbers_and_escapes ... ok
+test actions::tests::text_and_file_actions_are_private ... ok
+test actions::tests::tracking_fragments_and_escapes ... ok
+test clipboard::clip::tests::dropfiles_validates_offsets_and_stops_at_double_nul ... ok
+test clipboard::clip::tests::native_rtf_preview ... ok
+test clipboard::clip::tests::rich_fragment_and_binary_preservation ... ok
+test clipboard::clip::tests::whitespace_and_surrogates ... ok
+test clipboard::ocr::tests::language_matching_uses_subtag_boundaries ... ok
+test clipboard::ocr::tests::recognizes_synthetic_image_without_clipboard ... ok
+test clipboard::paste::tests::overlapping_stack_presses_and_key_repeats ... ok
+test clipboard::policy::tests::budget_keeps_small_formats_unless_filter_cannot_be_checked ... ok
+test clipboard::policy::tests::malformed_filters_fail_closed ... ok
+test clipboard::policy::tests::office_privacy_combinations ... ok
+test clipboard::policy::tests::plain_restore_only_strips_when_unicode_is_available ... ok
+test clipboard::policy::tests::windows_exclusions_and_local_only ... ok
+test integration::tests::only_newer_portable_stable_releases ... ok
+test integration::tests::quoted_unicode_logon_command ... ok
+test integration::tests::updater_rejects_malformed_names_without_requests ... ok
+test ipc::tests::isolated_server_enforces_dacl_and_supports_large_unicode_responses ... ok
+test localization::tests::all_windows_labels_and_format_tokens_survive ... ok
+test localization::tests::offline_french_detection ... ok
+test search::tests::groups_ocr_and_unicode ... ok
+test search::tests::upstream_ranking_and_fallback ... ok
+test shortcut::tests::chords ... ok
+test storage::tests::benchmark_csharp_storage ... 1000 synthetic entries, 774342 encrypted index bytes, 31 samples after 3 warmups
+Rust open       p50   53.399 ms   p95   56.105 ms
+Rust load       p50    0.269 ms   p95    0.520 ms
+Rust duplicate  p50   62.896 ms   p95   67.969 ms
+C#   open       p50   59.476 ms   p95   72.598 ms
+C#   load       p50    0.324 ms   p95    0.427 ms
+C#   duplicate  p50   76.177 ms   p95   88.998 ms
+ok
+test storage::tests::calendar_boundaries_and_retention ... ok
+test storage::tests::contract_rejects_truncation_and_unsupported_members ... ok
+test storage::tests::csharp_round_trip ... ok
+test storage::tests::failure_to_publish_preserves_previous_profile ... ok
+test storage::tests::import_is_exclusive_independent_and_once_only ... ok
+test storage::tests::most_copied_and_alias_refresh ... ok
+test storage::tests::rich_duplicate_edit_and_pin_cleanup ... ok
+test storage::tests::temporary_lock_on_deleted_clip_is_retried ... ok
+test storage::tests::transfers_only_clean_owned_files ... ok
+test ui::bench::native_dialogs ... ok
+test ui::bench::synthetic_picker ... Text
+Changed median 6.068 ms, reopen median 6.483 ms
+after opening (100) median 3.104 ms p95 4.355 ms max 6.662 ms
+while filtering (200) median 3.768 ms p95 4.779 ms max 5.371 ms
+after clearing (200) median 3.002 ms p95 3.938 ms max 5.318 ms
+Missing source icons
+Changed median 5.364 ms, reopen median 5.993 ms
+after opening (100) median 3.004 ms p95 3.955 ms max 4.653 ms
+while filtering (200) median 3.754 ms p95 4.698 ms max 5.561 ms
+after clearing (200) median 2.986 ms p95 4.006 ms max 4.898 ms
+25% wide images
+Changed median 5.523 ms, reopen median 5.539 ms
+after opening (100) median 2.999 ms p95 3.830 ms max 4.228 ms
+while filtering (200) median 3.757 ms p95 5.139 ms max 11.472 ms
+after clearing (200) median 2.753 ms p95 3.663 ms max 4.785 ms
+ok
+test ui::controller::tests::alternate_formatting ... ok
+test ui::rows::tests::groups_and_virtual_scroll ... ok
+test ui::settings::tests::native_preferences ... ok
+test ui::settings::tests::presentation_masks_pin_contents_and_context ... ok
+test ui::settings::tests::shortcut_conflicts_and_legacy_history_limit ... ok
+test ui::smart::tests::preview_truncation_does_not_change_clipboard_payload ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.80s
